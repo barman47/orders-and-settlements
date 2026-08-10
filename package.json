@@ -25,6 +25,7 @@
   },
   "devDependencies": {
     "@types/hpp": "^0.2.7",
+    "@types/jsonwebtoken": "^9.0.10",
     "@types/morgan": "^1.9.10",
     "@types/node": "^26.2.0",
     "ts-node": "^10.9.2",
