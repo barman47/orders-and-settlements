@@ -1,4 +1,5 @@
 import express, { Application } from 'express';
+import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import http from 'http';
 import hpp from 'hpp';
@@ -50,6 +51,7 @@ export class AppServer {
     private standardMiddleware(app: Application): void {
         app.use(morgan('dev'));
         app.use(express.json());
+        app.use(cookieParser());
     }
 
     private routesMiddleware(app: Application): void {

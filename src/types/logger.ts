@@ -1,50 +1,8 @@
-type AuthWarning = 
-    'Login failed' | 
-    'Signup failed' | 
-    'Email verification failed' | 
-    'Resend Email Verification Failed' | 
-    'Forgot password failed' | 
-    'Reset password failed' |
-    'User not found' |
-    'Token refresh failed' |
-    'Logout failed' |
-    'Session revoke failed' |
-    'Order not found';
-
-type AuthInfo = 
-    'Login successful' | 
-    'Email verification sent' | 
-    'Email verified' | 
-    'Password reset email sent' | 
-    'Password reset successfully' | 
-    'Branch switched successfully' | 
-    'Logout successful' |
-    'Session revoked successfully';
-
+type AuthWarning = 'Login failed' | 'Signup failed';
+type AuthInfo = 'Login successful';
 type WarningInfo = 'Store owner not found' | 'Storefront order already processed';
 
-type AuthWarningReason = 
-    'Invalid sign in data' | 
-    'Email does not exist' | 
-    'Incorrect Password' | 
-    'Account disabled' | 
-    'Store disabled' |
-    'Email not verified' | 
-    'Store not created' | 
-    'Phone not verified' | 
-    'Invalid sign up data' |
-    'User not found' |
-    'User exists' |
-    'Invalid email address' |
-    'Invalid reset password data' |
-    'Invalid reset password token' |
-    'Invalid refresh token' |
-    'Invalid logout data' |
-    'Session not found or already revoked' |
-    'Could not find storefront order by transaction reference' |
-    'Could not find find store owner by ID' |
-    'Duplicate payment webhook for an already completed order';
-    
+type AuthWarningReason = 'Invalid sign up data' |'Invalid sign in data' | 'Email does not exist' | 'Incorrect Password' | 'User already exists';
 
 export type WarnPayload = {
     reason: AuthWarningReason;
@@ -63,5 +21,6 @@ export type LogPayload = {
     storeId?: string;
     [key: string]: unknown;
 }
+
 export type WarnMessage = AuthWarning | WarningInfo;
 export type InfoMessage = AuthInfo | string;

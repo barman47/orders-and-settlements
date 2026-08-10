@@ -19,12 +19,15 @@ export interface ApiResponse {
     statusCode: number;
     success: boolean;
     data?: unknown;
-    accessToken?: string;
-    refreshToken?: string;
-    expiresIn?: string;
     msg?: string;
     count?: number;
     errors?: unknown;
     errorCode?: string;
     pagination?: Pagination
 }
+
+export interface ErrorObject<T> {
+    errors: T;
+    isValid: boolean;
+};
+

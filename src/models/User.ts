@@ -2,8 +2,9 @@ import { Schema, model } from 'mongoose';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 
-import { User } from '@app/types';
+import { UserDocument as User } from '@app/types';
 import { config } from '@app/config';
+import { MINIMUM_PASSWORD_LENGTH } from '@app/utils/constants';
 
 const UserSchema = new Schema<User>({
     email: {
@@ -18,7 +19,7 @@ const UserSchema = new Schema<User>({
     password: {
         type: String,
         required: [true, 'Password is required'],
-        minlength: [8, 'Password must be at least 8 characters long'],
+        minlength: [MINIMUM_PASSWORD_LENGTH, 'Password must be at least 8 characters long'],
         select: false,
         trim: true
     }
@@ -38,13 +39,11 @@ UserSchema.methods.getSignedJwtToken = function () {
     };
     return jwt.sign(payload, config.JWT_SECRET as string, {
         expiresIn: config.JWT_EXPIRE as any
-    });
+    }); 
 }
 
 UserSchema.methods.matchPassword = async function (enteredPassword: string) {
     return await bcrypt.compare(enteredPassword, this.password);
 }
-
-UserSchema.index({ name: 'text', email: 'text' });
 
 export default model<User>('User', UserSchema);
