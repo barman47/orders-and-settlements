@@ -1,4 +1,4 @@
-import { RegisterUserPayload } from '../../src/types';
+import { LoginPayload, RegisterUserPayload } from '../../src/types';
 
 // Overrides are `unknown` so tests can post malformed or missing fields.
 export const validRegisterPayload = (
@@ -10,6 +10,15 @@ export const validRegisterPayload = (
         confirmPassword: 'Sup3rSecret!',
         ...overrides
     }) as unknown as RegisterUserPayload;
+
+export const validLoginPayload = (
+    overrides: Partial<Record<keyof LoginPayload, unknown>> = {}
+): LoginPayload =>
+    ({
+        email: 'jane.doe@example.com',
+        password: 'Sup3rSecret!',
+        ...overrides
+    }) as unknown as LoginPayload;
 
 export const getCookie = (setCookieHeader: string[] | undefined, name: string): string | undefined => setCookieHeader?.find((cookie) => cookie.startsWith(`${name}=`));
 

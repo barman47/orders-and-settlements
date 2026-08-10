@@ -20,8 +20,7 @@ const UserSchema = new Schema<User>({
         type: String,
         required: [true, 'Password is required'],
         minlength: [MINIMUM_PASSWORD_LENGTH, 'Password must be at least 8 characters long'],
-        select: false,
-        trim: true
+        select: false
     }
 });
 

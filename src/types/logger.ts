@@ -6,7 +6,6 @@ type AuthWarningReason = 'Invalid sign up data' |'Invalid sign in data' | 'Email
 
 export type WarnPayload = {
     reason: AuthWarningReason;
-    userId?: string;
     [key: string]: unknown;
 }
 
@@ -17,7 +16,6 @@ export type ErrorPayload = {
 }
 
 export type LogPayload = {
-    userId?: string;
     storeId?: string;
     [key: string]: unknown;
 }

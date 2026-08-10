@@ -1,9 +1,9 @@
 import { Request, Response } from 'express';
 
-import { RegisterUserPayload } from '@app/types';
-import { validateRegisterUser } from '@app/utils/validation/auth';
+import { LoginPayload, RegisterUserPayload } from '@app/types';
+import { validateRegisterUser, validateUserLogin } from '@app/utils/validation/auth';
 import { logger } from '@app/utils/logger';
-import { BadRequestError, ValidationError } from '@app/utils/AppError';
+import { BadRequestError, UnauthorizedError, ValidationError } from '@app/utils/AppError';
 import { authService } from '@app/services/api/auth.service';
 import { sendServerResponse } from '@app/utils/sendServerResponse';
 import { setTokenCookie } from '@app/utils/tokenCookie';
@@ -36,7 +36,42 @@ export class Auth {
         sendServerResponse(res, {
             success: true,
             statusCode: 201,
-            data: newUser
+            data: newUser,
+            msg: 'User registered successfully'
+        });
+    }
+
+    public async login(req: Request, res: Response): Promise<void> {
+        const data = req.body as LoginPayload;
+
+        const { errors, isValid } = validateUserLogin(data);
+        const { password, email } = data;
+
+        if (!isValid) {
+            logger.warn('Login failed', { reason: 'Invalid sign in data', email });
+            throw new ValidationError('Invalid sign in data', { errors: { ...errors } });
+        }
+
+        const user = await authService.getUserByEmail(email, true);
+        if (!user) {
+            logger.warn('Login failed', { reason: 'Email does not exist' });
+            throw new UnauthorizedError('Invalid email address or password');
+        }
+
+        const passwordMatches = await authService.matchPassword(user, password);
+
+        if (!passwordMatches) {
+            logger.warn('Login failed', { reason: 'Incorrect Password' });
+            throw new UnauthorizedError('Invalid email address or password');
+        }
+        user.set('password', undefined);
+        setTokenCookie(res, user.getSignedJwtToken());
+
+        sendServerResponse(res, {
+            success: true,
+            statusCode: 200,
+            data: user,
+            msg: 'Logged in successfully'
         });
     }
 }

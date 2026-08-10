@@ -11,6 +11,7 @@ class AuthRoutes {
 
     public routes(): Router {
         this.router.post('/auth/register', asyncHandler(Auth.prototype.register));
+        this.router.post('/auth/login', asyncHandler(Auth.prototype.login));
 
         return this.router;
     }

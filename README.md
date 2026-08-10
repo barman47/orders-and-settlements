@@ -13,28 +13,9 @@ not depend on a developer's local `.env`.
 
 > First run downloads a MongoDB binary (~100 MB) and is noticeably slower than later runs.
 
-**`tests/unit/validateRegisterUser.test.ts`** — the validation matrix as a pure function: email
-format, required fields, the 8-character password boundary, password confirmation, and the fact
-that the validator does not mutate its input.
-
-**`tests/integration/auth.register.test.ts`** — `POST /api/v1/auth/register` through the real
-Express app via supertest:
-
-- 201 with the created user, and neither `password` nor `confirmPassword` in the response
-- the password is persisted as a bcrypt hash, never plaintext
-- the email is lowercased and trimmed on the way in
-- an `httpOnly` `accessToken` cookie is set, carrying a JWT that verifies and whose claims match
-  the created user
-- a duplicate email is rejected with 400 and creates no second user, including when it differs
-  only by case
-- invalid payloads return 400 with every offending field, create no user, and set no cookie
-- non-string input (`{"email": 123}`) is coerced and rejected as a 400, not a 500
-
-`AppServer.build()` exists so tests can get the fully-wired app without opening a socket or
-connecting to a database; `start()` is `build()` plus `connectDB()` and `listen()`.
 
 ### Improvements
-- Use a global logger or logging system
+- Use a global logger or logging system in `utils/logger.ts` instead of `console.*` logs
 - Implement short-lived access tokens with refresh-tokens
 - Make timestamps and dates timezone aware in order to be able to accurately filter or find cutomer data based on the timezone they are operating from
 

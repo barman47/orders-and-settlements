@@ -27,6 +27,7 @@ describe(`POST ${REGISTER_URL}`, () => {
 
             expect(response.status).toBe(201);
             expect(response.body.success).toBe(true);
+            expect(response.body.msg).toBe('User registered successfully');
             expect(response.body.data).toMatchObject({ email: payload.email });
             expect(response.body.data._id).toEqual(expect.any(String));
             expect(response.body.data).not.toHaveProperty('password');
@@ -54,6 +55,18 @@ describe(`POST ${REGISTER_URL}`, () => {
             expect(hash).not.toBe(payload.password);
             expect(hash).toMatch(/^\$2[aby]\$/);
             expect(await bcrypt.compare(payload.password, hash)).toBe(true);
+        });
+
+        it('hashes the password exactly as submitted, without trimming', async () => {
+            const padded = '  Sup3rSecret!  ';
+            const payload = validRegisterPayload({ password: padded, confirmPassword: padded });
+
+            await register(payload);
+
+            const stored = await UserModel.findOne({ email: payload.email }).select('+password');
+
+            expect(await bcrypt.compare(padded, stored!.password)).toBe(true);
+            expect(await bcrypt.compare(padded.trim(), stored!.password)).toBe(false);
         });
 
         it.each([
