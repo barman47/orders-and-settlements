@@ -20,14 +20,18 @@ export class AppServer {
     constructor(app: Application) {
         this.app = app;
     }
-
-    public async start(): Promise<void> {
-        await connectDB();
+    
+    public build(): Application {
         this.securityMiddleware(this.app);
         this.standardMiddleware(this.app);
         this.routesMiddleware(this.app);
         this.app.use(globalErrorHandler);
-        this.startServer(this.app);
+        return this.app;
+    }
+
+    public async start(): Promise<void> {
+        await connectDB();
+        this.startServer(this.build());
     }
 
     private securityMiddleware(app: Application): void {
@@ -49,7 +53,9 @@ export class AppServer {
     }
 
     private standardMiddleware(app: Application): void {
-        app.use(morgan('dev'));
+        if (config.NODE_ENV !== 'test') {
+            app.use(morgan('dev'));
+        }
         app.use(express.json());
         app.use(cookieParser());
     }

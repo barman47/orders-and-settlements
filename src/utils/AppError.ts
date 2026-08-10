@@ -40,8 +40,8 @@ export class BadRequestError extends AppError {
 }
 
 export class ValidationError extends AppError {
-    constructor(msg = 'Validation failed', errors?: object, errorCode?: string) {
-        super(msg, 400, { errors, errorCode });
+    constructor(msg = 'Validation failed', options?: { errors?: object, errorCode?: string }) {
+        super(msg, 400, options);
     }
 }
 

@@ -8,17 +8,16 @@ export const validateRegisterUser = (data: RegisterUserPayload): ErrorObject<Reg
     const registrationData = { ...data };
     let errors = {} as RegisterUserPayload;
 
-    registrationData.email = !isEmpty(registrationData.email) ?  registrationData.email : '';
-    registrationData.password = !isEmpty(registrationData.password) ?  registrationData.password : '';
-    registrationData.confirmPassword = !isEmpty(registrationData.confirmPassword) ?  registrationData.confirmPassword : '';
+    registrationData.email = !isEmpty(registrationData.email) ?  registrationData.email.toString() : '';
+    registrationData.password = !isEmpty(registrationData.password) ?  registrationData.password.toString() : '';
+    registrationData.confirmPassword = !isEmpty(registrationData.confirmPassword) ?  registrationData.confirmPassword.toString() : '';
 
-    if (!Validator.isEmail(registrationData.email)) {
+    if (!Validator.isEmail(registrationData.email.trim())) {
         errors.email = 'Invalid Email Address';
     }
     if (Validator.isEmpty(registrationData.email)) {
         errors.email = 'Email Address is required';
     }
-
 
     if (!Validator.isLength(registrationData.password, { min: MINIMUM_PASSWORD_LENGTH })) {
         errors.password = 'Password must be at least 8 characters long';

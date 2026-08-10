@@ -38,7 +38,7 @@ UserSchema.methods.getSignedJwtToken = function () {
         email: this.email
     };
     return jwt.sign(payload, config.JWT_SECRET as string, {
-        expiresIn: config.JWT_EXPIRE as any
+        expiresIn: `${config.JWT_EXPIRE}` as any
     }); 
 }
 
