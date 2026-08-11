@@ -1,8 +1,9 @@
 import { NextFunction, Request, RequestHandler, Response } from 'express';
 import { ParamsDictionary } from 'express-serve-static-core';
+import { Error as MongooseError } from 'mongoose';
 
 import { sendErrorResponse } from '@app/utils/sendErrorResponse';
-import { NotFoundError } from '@app/utils/AppError';
+import { BadRequestError, NotFoundError } from '@app/utils/AppError';
 
 
 export const asyncHandler = <P = ParamsDictionary>(fn: (req: Request<P>, res: Response, next: NextFunction) => Promise<unknown>): RequestHandler<P> => (req, res, next) => {
@@ -17,5 +18,10 @@ export const globalErrorHandler = (err: unknown, _req: Request, res: Response, n
     if (res.headersSent) {
         return next(err);
     }
-    sendErrorResponse(err, res, 500, 'Something went wrong');
+
+    // A CastError means a malformed value reached a query. Controllers reject
+    // those first, so this is a backstop that keeps it a 400 rather than a 500.
+    const error = err instanceof MongooseError.CastError ? new BadRequestError(`Invalid value for ${err.path}`) : err;
+
+    sendErrorResponse(error, res, 500, 'Something went wrong');
 };

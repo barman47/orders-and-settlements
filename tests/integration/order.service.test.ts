@@ -1,4 +1,4 @@
-import { Types } from 'mongoose';
+import { Error as MongooseError, Types } from 'mongoose';
 
 import { orderService } from '@app/services/api/order.service';
 import { EXPECTED_SUB_TOTAL } from '../helpers/factories';
@@ -39,17 +39,15 @@ describe('orderService.getOrder', () => {
         expect(await orderService.getOrder(new Types.ObjectId().toString())).toBeNull();
     });
 
+    // Ids are validated in the controller, so a malformed one reaching the query
+    // is a caller bug; the global error handler turns the CastError into a 400.
     it.each([
         ['a string that is not hex', 'not-an-object-id'],
         ['an empty string', ''],
-        ['the wrong length', 'abc123']
-    ])('returns null rather than throwing for %s', async (_label, id) => {
-        await expect(orderService.getOrder(id)).resolves.toBeNull();
-    });
-
-    // 12-byte strings are valid ObjectIds to mongoose, so they must still query.
-    it('does not reject a 12-character id out of hand', async () => {
-        await expect(orderService.getOrder('order-id-123')).resolves.toBeNull();
+        ['the wrong length', 'abc123'],
+        ['a 12-character string', 'order-id-123']
+    ])('rejects with a CastError for %s', async (_label, id) => {
+        await expect(orderService.getOrder(id)).rejects.toBeInstanceOf(MongooseError.CastError);
     });
 
     it('does not return another order when several exist', async () => {
@@ -121,16 +119,13 @@ describe('orderService.getOrders', () => {
         await expect(orderService.getOrders(new Types.ObjectId().toString())).resolves.toEqual([]);
     });
 
+    // The user id comes off a verified JWT, so an unusable one is a caller bug.
     it.each([
         ['a string that is not hex', 'not-an-object-id'],
         ['an empty string', ''],
-        ['the wrong length', 'abc123']
-    ])('returns an empty array rather than throwing for %s', async (_label, id) => {
-        await expect(orderService.getOrders(id)).resolves.toEqual([]);
-    });
-
-    // 12-byte strings are valid ObjectIds to mongoose, so they must still query.
-    it('does not reject a 12-character id out of hand', async () => {
-        await expect(orderService.getOrders('order-id-123')).resolves.toEqual([]);
+        ['the wrong length', 'abc123'],
+        ['a 12-character string', 'order-id-123']
+    ])('rejects with a CastError for %s', async (_label, id) => {
+        await expect(orderService.getOrders(id)).rejects.toBeInstanceOf(MongooseError.CastError);
     });
 });

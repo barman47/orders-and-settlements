@@ -1,5 +1,3 @@
-import { Types } from 'mongoose';
-
 import OrderModel from '@app/models/Order';
 import { CreateOrderPayload, LineItem, Order, OrderDocument, OrderTotals } from '@app/types';
 
@@ -9,19 +7,16 @@ class OrderService {
     }
 
     async getOrder(orderId: string): Promise<Order | null> {
-        if (!Types.ObjectId.isValid(orderId)) {
-            return null;
-        }
-
         return await OrderModel.findOne({ _id:  orderId }).lean();
     }
 
     async getOrders(userId: string): Promise<Order[]> {
-        if (!Types.ObjectId.isValid(userId)) {
-            return [];
-        }
-
         return OrderModel.find({ user: userId }).lean();
+    }
+
+    async deleteOrder(orderId: string, userId: string): Promise<boolean> {
+        const deletedOrder = await OrderModel.findOneAndDelete({ _id: orderId, user: userId });
+        return deletedOrder ? true : false;
     }
 
     getTotals (lineItems: LineItem[]): OrderTotals {

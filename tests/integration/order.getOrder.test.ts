@@ -101,12 +101,23 @@ describe(`GET ${ORDERS_URL}/:id`, () => {
             expect(response.body.errors.msg).toBe('Order does not exist');
         });
 
-        it('responds 404, not 500, for an id that is not an ObjectId', async () => {
+    });
+
+    describe('for an id that is not an ObjectId', () => {
+        it('responds 400, not 500', async () => {
             const user = await seedUser();
 
             const response = await get('not-an-object-id', authCookie(user));
 
-            expect(response.status).toBe(404);
+            expect(response.status).toBe(400);
+        });
+
+        it('does not report it as a missing order', async () => {
+            const user = await seedUser();
+
+            const response = await get('not-an-object-id', authCookie(user));
+
+            expect(response.body.errors.msg).toBe('Invalid order id');
         });
     });
 
