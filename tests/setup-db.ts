@@ -1,14 +1,16 @@
 import mongoose from 'mongoose';
-import { MongoMemoryServer } from 'mongodb-memory-server';
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
 
 import UserModel from '../src/models/User';
 
 // src/db.ts is avoided here: connectDB/disconnectDB call process.exit(1) on
 // failure, which would kill the test runner.
-let mongod: MongoMemoryServer;
+// A single-node replica set, not a standalone: paymentService.makePayment opens
+// a transaction, which mongod rejects outside a replica set.
+let mongod: MongoMemoryReplSet;
 
 beforeAll(async () => {
-    mongod = await MongoMemoryServer.create();
+    mongod = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
     await mongoose.connect(mongod.getUri());
     await UserModel.syncIndexes();
 });

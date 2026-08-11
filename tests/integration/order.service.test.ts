@@ -9,7 +9,7 @@ describe('orderService.getOrder', () => {
         const user = await seedUser();
         const order = await seedOrder(user._id);
 
-        const found = await orderService.getOrder(order._id.toString());
+        const found = await orderService.getOrder(order._id.toString(), user._id.toString());
 
         expect(found).not.toBeNull();
         expect(found!._id.toString()).toBe(order._id.toString());
@@ -21,7 +21,7 @@ describe('orderService.getOrder', () => {
         const user = await seedUser();
         const order = await seedOrder(user._id);
 
-        const found = await orderService.getOrder(order._id.toString());
+        const found = await orderService.getOrder(order._id.toString(), user._id.toString());
 
         expect(found!.user.toString()).toBe(user._id.toString());
     });
@@ -30,13 +30,36 @@ describe('orderService.getOrder', () => {
         const user = await seedUser();
         const order = await seedOrder(user._id);
 
-        const found = await orderService.getOrder(order._id.toString());
+        const found = await orderService.getOrder(order._id.toString(), user._id.toString());
 
         expect(found).not.toHaveProperty('save');
     });
 
     it('returns null when no order has that id', async () => {
-        expect(await orderService.getOrder(new Types.ObjectId().toString())).toBeNull();
+        const user = await seedUser();
+
+        expect(
+            await orderService.getOrder(new Types.ObjectId().toString(), user._id.toString())
+        ).toBeNull();
+    });
+
+    // The lookup is scoped to the owner, so someone else's order comes back the
+    // same way a missing one does — the caller cannot tell them apart.
+    it('returns null for an order belonging to someone else', async () => {
+        const owner = await seedUser();
+        const order = await seedOrder(owner._id);
+        const stranger = await seedUser({ email: 'someone.else@example.com' });
+
+        expect(await orderService.getOrder(order._id.toString(), stranger._id.toString())).toBeNull();
+    });
+
+    it('returns null for a user id that matches nobody', async () => {
+        const user = await seedUser();
+        const order = await seedOrder(user._id);
+
+        expect(
+            await orderService.getOrder(order._id.toString(), new Types.ObjectId().toString())
+        ).toBeNull();
     });
 
     // Ids are validated in the controller, so a malformed one reaching the query
@@ -47,7 +70,20 @@ describe('orderService.getOrder', () => {
         ['the wrong length', 'abc123'],
         ['a 12-character string', 'order-id-123']
     ])('rejects with a CastError for %s', async (_label, id) => {
-        await expect(orderService.getOrder(id)).rejects.toBeInstanceOf(MongooseError.CastError);
+        await expect(
+            orderService.getOrder(id, new Types.ObjectId().toString())
+        ).rejects.toBeInstanceOf(MongooseError.CastError);
+    });
+
+    // The user id comes off a verified JWT, so an unusable one is a caller bug.
+    it.each([
+        ['a string that is not hex', 'not-an-object-id'],
+        ['an empty string', ''],
+        ['the wrong length', 'abc123']
+    ])('rejects with a CastError for a user id that is %s', async (_label, userId) => {
+        await expect(
+            orderService.getOrder(new Types.ObjectId().toString(), userId)
+        ).rejects.toBeInstanceOf(MongooseError.CastError);
     });
 
     it('does not return another order when several exist', async () => {
@@ -55,7 +91,7 @@ describe('orderService.getOrder', () => {
         const first = await seedOrder(user._id, { customer: 'First Corp' });
         await seedOrder(user._id, { customer: 'Second Corp' });
 
-        const found = await orderService.getOrder(first._id.toString());
+        const found = await orderService.getOrder(first._id.toString(), user._id.toString());
 
         expect(found!.customer).toBe('First Corp');
     });

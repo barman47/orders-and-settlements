@@ -74,7 +74,7 @@ describe('OrderSchema', () => {
             }
         );
 
-        it.each(['partially_paid', 'paid', 'overdue'])(
+        it.each<OrderStatus>([OrderStatus.PartiallyPaid, OrderStatus.Paid, OrderStatus.Overdue])(
             'lets an existing order move to %s',
             async (status) => {
                 const user = await seedUser();
@@ -91,7 +91,9 @@ describe('OrderSchema', () => {
             const user = await seedUser();
             const order = await seedOrder(user._id);
 
-            order.status = 'settled';
+            // Cast past OrderStatus: the point is that the schema enum, not the
+            // type, is what stops an unsupported status reaching the database.
+            order.status = 'settled' as OrderStatus;
 
             await expect(order.save()).rejects.toThrow(/settled is not supported as an order status/);
         });

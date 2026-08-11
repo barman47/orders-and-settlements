@@ -1,11 +1,10 @@
 import { Request, Response } from 'express';
 
 import { CreateOrderPayload, OrderIdParams, UpdateOrderPayload } from '@app/types';
-import { ForbiddenError, NotFoundError, ValidationError } from '@app/utils/AppError';
+import { NotFoundError, ValidationError } from '@app/utils/AppError';
 import { sendServerResponse } from '@app/utils/sendServerResponse';
 import { validateCreateOrder, validateOrderIdParam, validateUpdateOrder } from '@app/utils/validation/order';
 import { orderService } from '@app/services/api/order.service';
-import isOwner from '@app/utils/isOwner';
 
 export class Order {
     public async create(req: Request, res: Response): Promise<void> {
@@ -34,14 +33,10 @@ export class Order {
             throw new ValidationError('Invalid order id');
         }
 
-        const order = await orderService.getOrder(req.params.id);
+        const order = await orderService.getOrder(req.params.id, req.user!._id.toString());
 
         if (!order) {
             throw new NotFoundError('Order does not exist');
-        }
-
-        if (!isOwner(req.user!._id.toString(), order.user.toString())) {
-            throw new ForbiddenError ('Not authorized to access this order');
         }
 
         sendServerResponse(res, {

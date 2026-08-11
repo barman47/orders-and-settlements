@@ -1,4 +1,4 @@
-import { CreateLineItemPayload, CreateOrderPayload, LoginPayload, Order, RegisterUserPayload, UpdateOrderPayload } from '../../src/types';
+import { CreateLineItemPayload, CreateOrderPayload, CreatePaymentPayload, LoginPayload, Order, RegisterUserPayload, UpdateOrderPayload } from '../../src/types';
 
 // Overrides are `unknown` so tests can post malformed or missing fields.
 export const validRegisterPayload = (
@@ -72,6 +72,25 @@ export const validUpdateOrderPayload = (
 
 // subTotal for validUpdateOrderPayload(): 3 x 30.
 export const EXPECTED_UPDATED_SUB_TOTAL = 90;
+
+// `date` and `status` are server-owned, so they are left off the payload here
+// but stay override-able so tests can check the server does not take them.
+export type CreatePaymentOverrides = Partial<
+    Record<keyof CreatePaymentPayload | 'date' | 'status', unknown>
+>;
+
+// orderId has no default: every caller pairs the payment with an order it
+// seeded, and an id that matches nothing changes what is under test.
+export const validCreatePaymentPayload = (
+    orderId: string,
+    overrides: CreatePaymentOverrides = {}
+): CreatePaymentPayload =>
+    ({
+        amount: 25,
+        note: 'First instalment',
+        orderId,
+        ...overrides
+    }) as unknown as CreatePaymentPayload;
 
 export const getCookie = (setCookieHeader: string[] | undefined, name: string): string | undefined => setCookieHeader?.find((cookie) => cookie.startsWith(`${name}=`));
 

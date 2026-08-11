@@ -1,6 +1,6 @@
 import { Schema, model } from 'mongoose';
 
-import { Payment } from '@app/types';
+import { PaymentDocument as Payment, PAYMENT_STATUS_VALUES, PaymentStatus } from '@app/types';
 import isValidAmount from '@app/utils/isValidAmount';
 
 const PaymentSchema = new Schema<Payment>(({
@@ -15,11 +15,24 @@ const PaymentSchema = new Schema<Payment>(({
 
     date: {
         type: Date,
-        required: [true, 'Payment date is required']
+        required: [true, 'Payment date is required'],
+        default: Date.now
     },
 
     note:  {
         type: String,
+        trim: true
+    },
+
+    status: {
+        type: String,
+        enum: { values: PAYMENT_STATUS_VALUES, message: '{VALUE} is not supported a payment status' },
+        default: PaymentStatus.Paid
+    },
+
+    orderId: {
+        type: String,
+        required: [true, 'Order ID is required'],
         trim: true
     }
 }));

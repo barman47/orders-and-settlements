@@ -1,0 +1,29 @@
+import Validator from 'validator';
+import isEmpty from '@app/utils/isEmpty'
+import { CreatePaymentPayload, ErrorObject } from '@app/types';
+
+export const validateCreatePayment = (data: CreatePaymentPayload): ErrorObject<CreatePaymentPayload> => {
+    const paymentData = { ...data };
+    const errors = {} as CreatePaymentPayload;
+
+    paymentData.amount = !isEmpty(paymentData.amount) ? paymentData.amount : 0;
+    paymentData.orderId = !isEmpty(paymentData.orderId) ? paymentData.orderId : '';
+
+    if (Validator.isEmpty(paymentData.orderId)) {
+        errors.orderId = 'Order ID is required';
+    }
+
+    if (isNaN(paymentData.amount)) {
+        errors.amount = 'Invalid payment amount' as unknown as number;
+    } else if (paymentData.amount <= 0) {
+        errors.amount = `${paymentData.amount} is not a valid payment amount` as unknown as number;
+    }
+    if (paymentData.amount === 0) {
+        errors.amount = 'Payment amount is required' as unknown as number;;
+    }
+    
+    return {
+        errors,
+        isValid: isEmpty(errors)
+    };
+};

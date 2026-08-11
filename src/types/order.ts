@@ -7,7 +7,7 @@ export const OrderStatus = {
     PartiallyPaid: 'partially_paid',
     Paid: 'paid',
     Overdue: 'overdue'
-};
+} as const;
 
 export type OrderStatus = (typeof OrderStatus)[keyof typeof OrderStatus];
 

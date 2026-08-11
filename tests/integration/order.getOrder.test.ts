@@ -76,12 +76,15 @@ describe(`GET ${ORDERS_URL}/:id`, () => {
             return get(order._id.toString(), authCookie(stranger));
         };
 
-        it('responds 403', async () => {
+        // orderService.getOrder scopes the query to the authenticated user, so
+        // someone else's order is indistinguishable from one that never existed
+        // — the controller's ForbiddenError branch is no longer reachable.
+        it('responds 404 rather than admitting the order exists', async () => {
             const response = await asStranger();
 
-            expect(response.status).toBe(403);
+            expect(response.status).toBe(404);
             expect(response.body.success).toBe(false);
-            expect(response.body.errors.msg).toBe('Not authorized to access this order');
+            expect(response.body.errors.msg).toBe('Order does not exist');
         });
 
         it('does not leak the order in the body', async () => {
