@@ -1,4 +1,4 @@
-import { CreateLineItemPayload, CreateOrderPayload, LoginPayload, RegisterUserPayload } from '../../src/types';
+import { CreateLineItemPayload, CreateOrderPayload, LoginPayload, Order, RegisterUserPayload, UpdateOrderPayload } from '../../src/types';
 
 // Overrides are `unknown` so tests can post malformed or missing fields.
 export const validRegisterPayload = (
@@ -53,6 +53,25 @@ export const validCreateOrderPayload = (
 
 // subTotal for validCreateOrderPayload(): (2 x 50) + (1 x 25).
 export const EXPECTED_SUB_TOTAL = 125;
+
+// Every `Order` key is override-able so tests can check that the ones the
+// server owns are rejected rather than applied.
+export type UpdateOrderOverrides = Partial<Record<keyof Order, unknown>>;
+
+// Deliberately different from validCreateOrderPayload() so a test can tell an
+// applied update from an untouched order.
+export const validUpdateOrderPayload = (
+    overrides: UpdateOrderOverrides = {}
+): UpdateOrderPayload =>
+    ({
+        customer: 'Globex Corp',
+        dueDate: '2026-10-01T00:00:00.000Z',
+        lineItems: [validLineItemPayload({ description: 'Sprocket', quantity: 3, unitPrice: 30 })],
+        ...overrides
+    }) as unknown as UpdateOrderPayload;
+
+// subTotal for validUpdateOrderPayload(): 3 x 30.
+export const EXPECTED_UPDATED_SUB_TOTAL = 90;
 
 export const getCookie = (setCookieHeader: string[] | undefined, name: string): string | undefined => setCookieHeader?.find((cookie) => cookie.startsWith(`${name}=`));
 

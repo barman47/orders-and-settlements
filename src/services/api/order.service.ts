@@ -1,5 +1,6 @@
 import OrderModel from '@app/models/Order';
-import { CreateOrderPayload, LineItem, Order, OrderDocument, OrderTotals } from '@app/types';
+import { CreateOrderPayload, LineItem, Order, OrderDocument, OrderStatus, OrderTotals, UpdateOrderPayload } from '@app/types';
+import { ConflictError } from '@app/utils/AppError';
 
 class OrderService {
     async createOrder (order: CreateOrderPayload): Promise<OrderDocument> {
@@ -17,6 +18,26 @@ class OrderService {
     async deleteOrder(orderId: string, userId: string): Promise<boolean> {
         const deletedOrder = await OrderModel.findOneAndDelete({ _id: orderId, user: userId });
         return deletedOrder ? true : false;
+    }
+
+    async updateOrder(data: UpdateOrderPayload, orderId: string, userId: string): Promise<Order | null> {
+        const order = await OrderModel.findOne({ _id: orderId, user: userId });
+
+        if (!order) {
+            return null;
+        }
+
+        if (order.status === OrderStatus.Paid) {
+            throw new ConflictError('Order already fully paid for');
+        }
+
+        // Status, ownership and the totals are server-owned; only these three
+        // fields are writable by the client.
+        order.set({ customer: data.customer, dueDate: data.dueDate, lineItems: data.lineItems });
+
+        await order.save();
+
+        return order;
     }
 
     getTotals (lineItems: LineItem[]): OrderTotals {

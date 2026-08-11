@@ -62,7 +62,7 @@ describe('OrderSchema', () => {
         it('defaults to pending', async () => {
             const order = await anOrder().save();
 
-            expect(order.status).toBe(OrderStatus.Penging);
+            expect(order.status).toBe(OrderStatus.Pending);
         });
 
         it.each(['partially_paid', 'paid', 'overdue'])(
@@ -70,7 +70,7 @@ describe('OrderSchema', () => {
             async (status) => {
                 const order = await anOrder({ status }).save();
 
-                expect(order.status).toBe(OrderStatus.Penging);
+                expect(order.status).toBe(OrderStatus.Pending);
             }
         );
 

@@ -1,6 +1,6 @@
 import Validator from 'validator';
 import isEmpty from '@app/utils/isEmpty'
-import { CreateOrderPayload, ErrorObject, CreateLineItemPayload } from '@app/types';
+import { CreateOrderPayload, ErrorObject, CreateLineItemPayload, UpdateOrderPayload } from '@app/types';
 import isValidDate from '@app/utils/isValidDate';
 
 const missingLineItem = (): CreateLineItemPayload => ({
@@ -62,7 +62,9 @@ const validateLineItems = (lineItems: CreateLineItemPayload[]): ErrorObject<Crea
     };
 };
 
-export const validateCreateOrder = (data: CreateOrderPayload): ErrorObject<CreateOrderPayload> => {
+// `user` is never validated here — it is taken from the JWT, not the body — so
+// the update payload, which has no `user`, reuses these same field checks.
+export const validateCreateOrder = (data: CreateOrderPayload | UpdateOrderPayload): ErrorObject<CreateOrderPayload> => {
     const orderData = { ...data };
     const errors = {} as CreateOrderPayload;
 

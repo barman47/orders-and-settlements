@@ -63,7 +63,7 @@ describe(`POST ${ORDERS_URL}`, () => {
         it('starts the order as pending', async () => {
             const { response } = await createOrder();
 
-            expect(response.body.data.status).toBe(OrderStatus.Penging);
+            expect(response.body.data.status).toBe(OrderStatus.Pending);
         });
 
         it('gives every line item its own id', async () => {
@@ -110,7 +110,7 @@ describe(`POST ${ORDERS_URL}`, () => {
         it('ignores a status supplied by the client', async () => {
             const { response } = await createOrder(validCreateOrderPayload({ status: OrderStatus.Paid }));
 
-            expect(response.body.data.status).toBe(OrderStatus.Penging);
+            expect(response.body.data.status).toBe(OrderStatus.Pending);
         });
 
         it('ignores a user supplied by the client', async () => {

@@ -49,7 +49,7 @@ describe(`GET ${ORDERS_URL}/:id`, () => {
             expect(response.body.data).toMatchObject({
                 customer: 'Acme Corp',
                 dueDate: '2026-09-01T00:00:00.000Z',
-                status: OrderStatus.Penging,
+                status: OrderStatus.Pending,
                 subTotal: EXPECTED_SUB_TOTAL,
                 total: EXPECTED_SUB_TOTAL,
                 user: owner._id.toString()

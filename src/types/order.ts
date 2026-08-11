@@ -3,7 +3,7 @@ import { Document, Types } from 'mongoose';
 import { CreateLineItemPayload, LineItem } from './line-item';
 
 export const OrderStatus = {
-    Penging: 'pending',
+    Pending: 'pending',
     PartiallyPaid: 'partially_paid',
     Paid: 'paid',
     Overdue: 'overdue'
@@ -27,6 +27,8 @@ export type Order = {
 export type OrderDocument = Order & Document;
 
 export type CreateOrderPayload = Pick<Order, 'customer' | 'dueDate' | 'user'> & { lineItems: CreateLineItemPayload[]; };
+
+export type UpdateOrderPayload = Pick<Order, 'customer' | 'dueDate'> & { lineItems: CreateLineItemPayload[]; };
 
 export type OrderTotals = Pick<Order, 'subTotal' | 'total'>;
 

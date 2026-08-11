@@ -39,7 +39,7 @@ const OrderSchema = new Schema<Order>(({
     status: {
         type: String,
         enum: { values: ORDER_STATUS_VALUES, message: '{VALUE} is not supported as an order status' },
-        default: OrderStatus.Penging
+        default: OrderStatus.Pending
     }, 
 
     subTotal: {
@@ -56,7 +56,7 @@ const OrderSchema = new Schema<Order>(({
         required: [true, 'Order total is required'],
         validate: {
             validator: isValidTotal,
-            message: () => ` order total cannot be less than or equal to zero`
+            message: () => `Order total cannot be less than or equal to zero`
         }
     },
 
@@ -72,8 +72,8 @@ OrderSchema.pre('validate', function () {
     this.subTotal = subTotal;
     this.total = total;
     
-    if (this.isNew && this.status) {
-        this.status = OrderStatus.Penging;
+    if (this.isNew) {
+        this.status = OrderStatus.Pending;
     }
 });
 
