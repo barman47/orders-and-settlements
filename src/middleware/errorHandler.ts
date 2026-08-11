@@ -1,16 +1,11 @@
 import { NextFunction, Request, RequestHandler, Response } from 'express';
+import { ParamsDictionary } from 'express-serve-static-core';
 
 import { sendErrorResponse } from '@app/utils/sendErrorResponse';
 import { NotFoundError } from '@app/utils/AppError';
 
-/**
- * Wraps an async route handler so rejected promises are forwarded to Express's
- * error pipeline via `next(err)`. Express 4 does not do this automatically.
- *
- * Lets handlers drop their own try/catch and rely on `globalErrorHandler`:
- *   router.post('/products', asyncHandler(Product.prototype.create));
- */
-export const asyncHandler = (fn: (req: Request, res: Response, next: NextFunction) => Promise<unknown>): RequestHandler => (req, res, next) => {
+
+export const asyncHandler = <P = ParamsDictionary>(fn: (req: Request<P>, res: Response, next: NextFunction) => Promise<unknown>): RequestHandler<P> => (req, res, next) => {
     Promise.resolve(fn(req, res, next)).catch(next);
 };
 

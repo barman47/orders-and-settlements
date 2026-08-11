@@ -30,3 +30,5 @@ export type CreateOrderPayload = Pick<Order, 'customer' | 'dueDate' | 'user'> & 
 
 export type OrderTotals = Pick<Order, 'subTotal' | 'total'>;
 
+export type OrderIdParams = { id: string };
+

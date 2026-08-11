@@ -1,6 +1,7 @@
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
 import { Application } from 'express';
+import { Types } from 'mongoose';
 
 import { ACCESS_TOKEN_COOKIE } from '@app/utils/constants';
 import { buildTestApp } from '../helpers/testApp';
@@ -8,7 +9,6 @@ import { asCookie, authCookie } from '../helpers/auth';
 import { validCreateOrderPayload } from '../helpers/factories';
 import { seedUser } from '../helpers/seed';
 
-// POST /orders is the only route the middleware currently guards.
 const PROTECTED_URL = '/api/v1/orders';
 
 let app: Application;
@@ -121,6 +121,25 @@ describe('AuthMiddleware.protect', () => {
         const response = await post(asCookie('not-a-jwt'));
 
         expect(response.headers['set-cookie']).toBeUndefined();
+    });
+});
+
+describe('the routes it guards', () => {
+    const id = new Types.ObjectId().toString();
+
+    // Only the unauthenticated case is exercised for the routes whose handlers
+    // are still stubs — an authenticated request never gets a response.
+    it.each([
+        ['POST', PROTECTED_URL],
+        ['GET', PROTECTED_URL],
+        ['GET', `${PROTECTED_URL}/${id}`],
+        ['PATCH', `${PROTECTED_URL}/${id}`],
+        ['DELETE', `${PROTECTED_URL}/${id}`]
+    ])('responds 401 to an unauthenticated %s %s', async (method, url) => {
+        const response = await request(app)[method.toLowerCase() as 'get'](url);
+
+        expect(response.status).toBe(401);
+        expect(response.body.errorCode).toBe('TOKEN_REQUIRED');
     });
 });
 

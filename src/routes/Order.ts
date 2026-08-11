@@ -3,6 +3,8 @@ import { Order } from '@app/controllers/Order';
 import { asyncHandler } from '@app/middleware/errorHandler';
 import { AuthMiddleware } from '@app/services/auth-middleware';
 
+const PATH = '/orders';
+
 class OrderRoutes {
     private router: Router;
 
@@ -11,11 +13,11 @@ class OrderRoutes {
     }
 
     public routes(): Router {
-        this.router.post('/orders', AuthMiddleware.prototype.protect, asyncHandler(Order.prototype.create));
-        this.router.get('/orders', asyncHandler(Order.prototype.getOrders));
-        this.router.get('/orders/:id', asyncHandler(Order.prototype.getOrder));
-        this.router.patch('/orders/:id', asyncHandler(Order.prototype.updateOrder));
-        this.router.delete('/orders/:id', asyncHandler(Order.prototype.deleteOrder));
+        this.router.post(`${PATH}`, AuthMiddleware.prototype.protect, asyncHandler(Order.prototype.create));
+        this.router.get(`${PATH}`, AuthMiddleware.prototype.protect, asyncHandler(Order.prototype.getOrders));
+        this.router.get(`${PATH}/:id`, AuthMiddleware.prototype.protect, asyncHandler(Order.prototype.getOrder));
+        this.router.patch(`${PATH}/:id`, AuthMiddleware.prototype.protect, asyncHandler(Order.prototype.updateOrder));
+        this.router.delete(`${PATH}/:id`, AuthMiddleware.prototype.protect, asyncHandler(Order.prototype.deleteOrder));
 
         return this.router;
     }
