@@ -16,6 +16,14 @@ class OrderService {
         return await OrderModel.findOne({ _id:  orderId }).lean();
     }
 
+    async getOrders(userId: string): Promise<Order[]> {
+        if (!Types.ObjectId.isValid(userId)) {
+            return [];
+        }
+
+        return OrderModel.find({ user: userId }).lean();
+    }
+
     getTotals (lineItems: LineItem[]): OrderTotals {
         const subTotal = lineItems.reduce((runningSubTotal: number, lineItem: LineItem): number => runningSubTotal + (lineItem.quantity * lineItem.unitPrice), 0);
 

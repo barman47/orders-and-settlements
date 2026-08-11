@@ -45,7 +45,15 @@ export class Order {
         });
     }
 
-    public async getOrders(_req: Request, _res: Response): Promise<void> {
+    public async getOrders(req: Request, res: Response): Promise<void> {
+        const orders = await orderService.getOrders(req.user!._id.toString());
+
+        sendServerResponse(res, {
+            statusCode: 200,
+            success: true,
+            data: orders,
+            count: orders.length
+        });
     }
 
     public async updateOrder(_req: Request, _res: Response): Promise<void> {
