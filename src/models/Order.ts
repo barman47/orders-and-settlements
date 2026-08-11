@@ -1,7 +1,8 @@
 import { Schema, model } from 'mongoose';
 
-import { LineItem, Order, ORDER_STATUS_VALUES, OrderStatus } from '@app/types';
+import { LineItem, OrderDocument as Order, ORDER_STATUS_VALUES, OrderStatus } from '@app/types';
 import isValidTotal from '@app/utils/isValidAmount';
+import { orderService } from '@app/services/api/order.service';
 
 const LineItemSchema = new Schema<LineItem>(({
     description: {
@@ -39,7 +40,7 @@ const OrderSchema = new Schema<Order>(({
         type: String,
         enum: { values: ORDER_STATUS_VALUES, message: '{VALUE} is not supported as an order status' },
         default: OrderStatus.Penging
-    },
+    }, 
 
     subTotal: {
         type: Number,
@@ -57,7 +58,23 @@ const OrderSchema = new Schema<Order>(({
             validator: isValidTotal,
             message: () => ` order total cannot be less than or equal to zero`
         }
+    },
+
+    user: {
+        type: Schema.Types.ObjectId,
+        required: [true, 'Order owner is required'],
+        ref: 'User'
     }
 }), { timestamps: true });
+
+OrderSchema.pre('validate', function () {
+    const { subTotal, total } = orderService.getTotals(this.lineItems);
+    this.subTotal = subTotal;
+    this.total = total;
+    
+    if (this.isNew && this.status) {
+        this.status = OrderStatus.Penging;
+    }
+});
 
 export default model<Order>('Order', OrderSchema);

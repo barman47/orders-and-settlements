@@ -3,7 +3,7 @@ import jwt, { JsonWebTokenError, TokenExpiredError } from 'jsonwebtoken';
 
 import { config } from '@app/config';
 import { AuthPayload } from '@app/types';
-import { ForbiddenError, UnauthorizedError } from '@app/utils/AppError';
+import { UnauthorizedError } from '@app/utils/AppError';
 import { logger } from '@app/utils/logger';
 import { ACCESS_TOKEN_COOKIE } from '@app/utils/constants';
 
@@ -15,16 +15,7 @@ export enum AuthErrorCode {
 
 export class AuthMiddleware {
     public protect(req: Request, _res: Response, next: NextFunction): void {
-        let token;
-        if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
-            // Set token from Bearer token
-            token = req.headers.authorization.split(' ')[1];
-        }
-
-        // Set token from cookie
-        else if (req.cookies?.[ACCESS_TOKEN_COOKIE]) {
-            token = req.cookies[ACCESS_TOKEN_COOKIE];
-        }
+        const token = req.cookies[ACCESS_TOKEN_COOKIE];
 
         if (!token) {
             return next(new UnauthorizedError('Authentication required', { errorCode: AuthErrorCode.TOKEN_REQUIRED }));
@@ -49,14 +40,5 @@ export class AuthMiddleware {
 
         req.user = decoded;
         next();
-    }
-
-    public authorize(...roles: string[]) {
-        return (req: Request, _res: Response, next: NextFunction) => {
-            if (!roles.includes(req.user.role)) {
-                return next(new ForbiddenError('Not authorized to access this resource'));
-            }
-            next();
-        };
     }
 }

@@ -1,4 +1,4 @@
-import { LoginPayload, RegisterUserPayload } from '../../src/types';
+import { CreateLineItemPayload, CreateOrderPayload, LoginPayload, RegisterUserPayload } from '../../src/types';
 
 // Overrides are `unknown` so tests can post malformed or missing fields.
 export const validRegisterPayload = (
@@ -19,6 +19,40 @@ export const validLoginPayload = (
         password: 'Sup3rSecret!',
         ...overrides
     }) as unknown as LoginPayload;
+
+export const validLineItemPayload = (
+    overrides: Partial<Record<keyof CreateLineItemPayload, unknown>> = {}
+): CreateLineItemPayload =>
+    ({
+        description: 'Widget',
+        quantity: 2,
+        unitPrice: 50,
+        ...overrides
+    }) as unknown as CreateLineItemPayload;
+
+// `user` is never part of the request body — the controller takes it from the
+// access token — so it is left off here and added by seedOrder. The server-owned
+// fields are override-able so tests can check they are not honoured.
+export type CreateOrderOverrides = Partial<
+    Record<keyof CreateOrderPayload | 'status' | 'subTotal' | 'total', unknown>
+>;
+
+export const validCreateOrderPayload = (
+    overrides: CreateOrderOverrides = {}
+): CreateOrderPayload =>
+    ({
+        customer: 'Acme Corp',
+        // A full ISO timestamp, not 'YYYY-MM-DD': see validateCreateOrder.test.ts.
+        dueDate: '2026-09-01T00:00:00.000Z',
+        lineItems: [
+            validLineItemPayload(),
+            validLineItemPayload({ description: 'Gizmo', quantity: 1, unitPrice: 25 })
+        ],
+        ...overrides
+    }) as unknown as CreateOrderPayload;
+
+// subTotal for validCreateOrderPayload(): (2 x 50) + (1 x 25).
+export const EXPECTED_SUB_TOTAL = 125;
 
 export const getCookie = (setCookieHeader: string[] | undefined, name: string): string | undefined => setCookieHeader?.find((cookie) => cookie.startsWith(`${name}=`));
 

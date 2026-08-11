@@ -1,8 +1,9 @@
-import { AuthPayload, CustomerAuthPayload } from '@/types';
+import { AuthPayload } from '@app/types';
+
 declare global {
     namespace Express {
         interface Request {
-            user: AuthPayload;
+            user?: AuthPayload;
         }
     }
 }

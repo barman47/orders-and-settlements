@@ -6,7 +6,7 @@ import { MINIMUM_PASSWORD_LENGTH } from '@app/utils/constants';
 
 export const validateRegisterUser = (data: RegisterUserPayload): ErrorObject<RegisterUserPayload> => {
     const registrationData = { ...data };
-    let errors = {} as RegisterUserPayload;
+    const errors = {} as RegisterUserPayload;
 
     registrationData.email = !isEmpty(registrationData.email) ?  registrationData.email.toString() : '';
     registrationData.password = !isEmpty(registrationData.password) ?  registrationData.password.toString() : '';
@@ -36,5 +36,5 @@ export const validateRegisterUser = (data: RegisterUserPayload): ErrorObject<Reg
     return {
         errors,
         isValid: isEmpty(errors)
-    } as ErrorObject<RegisterUserPayload>;
+    };
 };

@@ -4,7 +4,7 @@ import { ErrorObject, LoginPayload } from '@app/types';
 
 export const validateUserLogin = (data: LoginPayload): ErrorObject<LoginPayload> => {
     const registrationData = { ...data };
-    let errors = {} as LoginPayload;
+    const errors = {} as LoginPayload;
 
     registrationData.email = !isEmpty(registrationData.email) ?  registrationData.email.toString() : '';
     registrationData.password = !isEmpty(registrationData.password) ?  registrationData.password.toString() : '';
@@ -23,5 +23,5 @@ export const validateUserLogin = (data: LoginPayload): ErrorObject<LoginPayload>
     return {
         errors,
         isValid: isEmpty(errors)
-    } as ErrorObject<LoginPayload>;
+    };
 };

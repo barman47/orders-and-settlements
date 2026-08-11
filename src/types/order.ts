@@ -1,6 +1,6 @@
-import { Types } from 'mongoose';
+import { Document, Types } from 'mongoose';
 
-import { LineItem } from './line-item';
+import { CreateLineItemPayload, LineItem } from './line-item';
 
 export const OrderStatus = {
     Penging: 'pending',
@@ -21,5 +21,12 @@ export type Order = {
     status: OrderStatus;
     subTotal: number;
     total: number;
+    user: Types.ObjectId;
 };
+
+export type OrderDocument = Order & Document;
+
+export type CreateOrderPayload = Pick<Order, 'customer' | 'dueDate' | 'user'> & { lineItems: CreateLineItemPayload[]; };
+
+export type OrderTotals = Pick<Order, 'subTotal' | 'total'>;
 

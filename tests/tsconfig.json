@@ -6,7 +6,9 @@
     "noEmit": true
   },
 
-  "include": ["**/*.ts"],
+  /* The ambient declarations aren't reachable by import, so they need to be
+     listed explicitly or `req.user` won't typecheck in tests. */
+  "include": ["**/*.ts", "../src/@types/**/*.d.ts"],
 
   // Reset: the inherited exclude lists "tests" itself.
   "exclude": []
