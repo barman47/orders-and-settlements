@@ -1,3 +1,194 @@
-const Dashboard = () => <h1>Dashboard</h1>;
+import { useEffect, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useNavigate } from '@tanstack/react-router';
+import axios from 'axios';
+import Alert from '@mui/material/Alert';
+import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
+import Chip from '@mui/material/Chip';
+import CircularProgress from '@mui/material/CircularProgress';
+import Container from '@mui/material/Container';
+import Paper from '@mui/material/Paper';
+import Stack from '@mui/material/Stack';
+import Table from '@mui/material/Table';
+import TableBody from '@mui/material/TableBody';
+import TableCell from '@mui/material/TableCell';
+import TableContainer from '@mui/material/TableContainer';
+import TableHead from '@mui/material/TableHead';
+import TableRow from '@mui/material/TableRow';
+import ToggleButton from '@mui/material/ToggleButton';
+import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
+import Typography from '@mui/material/Typography';
+
+import { OrderStatus, type ApiErrorBody, type ApiResponse, type Order } from '../types';
+import { formatDate, formatMoney } from '../utils/format';
+import { summariseOrder } from '../utils/orderSummary';
+
+type StatusFilter = OrderStatus | 'all';
+
+const STATUS_LABELS: Record<OrderStatus, string> = {
+    [OrderStatus.Pending]: 'Pending',
+    [OrderStatus.PartiallyPaid]: 'Partially paid',
+    [OrderStatus.Paid]: 'Paid',
+    [OrderStatus.Overdue]: 'Overdue'
+};
+
+const STATUS_COLOURS: Record<OrderStatus, 'default' | 'info' | 'success' | 'error'> = {
+    [OrderStatus.Pending]: 'default',
+    [OrderStatus.PartiallyPaid]: 'info',
+    [OrderStatus.Paid]: 'success',
+    [OrderStatus.Overdue]: 'error'
+};
+
+const FILTERS: StatusFilter[] = ['all', OrderStatus.Pending, OrderStatus.PartiallyPaid, OrderStatus.Paid, OrderStatus.Overdue];
+
+const isUnauthenticated = (error: Error | null): boolean =>
+    axios.isAxiosError(error?.cause) && error.cause.response?.status === 401;
+
+const Dashboard = () => {
+    const navigate = useNavigate();
+    const [filter, setFilter] = useState<StatusFilter>('all');
+
+    const orders = useQuery({
+        queryKey: ['orders'],
+        retry: false,
+        queryFn: async (): Promise<Order[]> => {
+            try {
+                // The access token is an httpOnly cookie, so the request has to carry it.
+                const { data } = await axios.get<ApiResponse<Order[]>>('/api/v1/orders', { withCredentials: true });
+
+                return data.data ?? [];
+            } catch (error) {
+                if (axios.isAxiosError(error) && error.response) {
+                    const { msg } = ((error.response.data as ApiResponse<Order[]> | undefined)?.errors ??
+                        {}) as ApiErrorBody;
+
+                    throw new Error(msg ?? 'Could not load your orders. Please try again.', { cause: error });
+                }
+
+                throw new Error('Unable to reach the server. Check your connection and try again.', { cause: error });
+            }
+        }
+    });
+
+    const unauthenticated = isUnauthenticated(orders.error);
+
+    useEffect(() => {
+        // There is no session endpoint to consult, so a rejected read is the
+        // only signal that the cookie is missing or expired.
+        if (unauthenticated) {
+            navigate({ to: '/login' });
+        }
+    }, [unauthenticated, navigate]);
+
+    const rows = useMemo(() => {
+        const summarised = (orders.data ?? []).map((order) => ({ order, summary: summariseOrder(order) }));
+
+        return summarised
+            .filter(({ summary }) => filter === 'all' || summary.status === filter)
+            .sort((a, b) => new Date(a.order.dueDate).getTime() - new Date(b.order.dueDate).getTime());
+    }, [orders.data, filter]);
+
+    return (
+        <Container maxWidth="lg" sx={{ py: { xs: 3, sm: 5 } }}>
+            <Stack spacing={1} sx={{ mb: 3 }}>
+                <Typography variant="h1" component="h1">
+                    Orders
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                    What each customer owes, and what is already settled.
+                </Typography>
+            </Stack>
+
+            <ToggleButtonGroup
+                exclusive
+                size="small"
+                value={filter}
+                onChange={(_event, next: StatusFilter | null) => next && setFilter(next)}
+                aria-label="Filter orders by status"
+                sx={{ mb: 3, flexWrap: 'wrap' }}
+            >
+                {FILTERS.map((option) => (
+                    <ToggleButton key={option} value={option}>
+                        {option === 'all' ? 'All' : STATUS_LABELS[option]}
+                    </ToggleButton>
+                ))}
+            </ToggleButtonGroup>
+
+            {orders.isPending && (
+                <Stack sx={{ alignItems: 'center', py: 6 }}>
+                    <CircularProgress aria-label="Loading orders" />
+                </Stack>
+            )}
+
+            {orders.isError && !unauthenticated && (
+                <Alert
+                    severity="error"
+                    action={
+                        <Button color="inherit" size="small" onClick={() => void orders.refetch()}>
+                            Retry
+                        </Button>
+                    }
+                >
+                    {orders.error.message}
+                </Alert>
+            )}
+
+            {orders.isSuccess && rows.length === 0 && (
+                <Paper variant="outlined" sx={{ p: 6, textAlign: 'center' }}>
+                    <Typography color="text.secondary">
+                        {orders.data.length === 0
+                            ? 'No orders yet. Create one to start tracking payments.'
+                            : 'No orders match this filter.'}
+                    </Typography>
+                </Paper>
+            )}
+
+            {orders.isSuccess && rows.length > 0 && (
+                <TableContainer component={Paper} variant="outlined">
+                    <Table aria-label="Orders">
+                        <TableHead>
+                            <TableRow>
+                                <TableCell>Customer</TableCell>
+                                <TableCell>Status</TableCell>
+                                <TableCell>Due date</TableCell>
+                                <TableCell align="right">Total</TableCell>
+                                <TableCell align="right">Paid</TableCell>
+                                <TableCell align="right">Due</TableCell>
+                            </TableRow>
+                        </TableHead>
+                        <TableBody>
+                            {rows.map(({ order, summary }) => (
+                                <TableRow key={order._id} hover>
+                                    <TableCell>{order.customer}</TableCell>
+                                    <TableCell>
+                                        <Chip
+                                            size="small"
+                                            label={STATUS_LABELS[summary.status]}
+                                            color={STATUS_COLOURS[summary.status]}
+                                        />
+                                    </TableCell>
+                                    <TableCell>{formatDate(order.dueDate)}</TableCell>
+                                    <TableCell align="right">{formatMoney(order.total)}</TableCell>
+                                    <TableCell align="right">{formatMoney(summary.amountPaid)}</TableCell>
+                                    <TableCell align="right">{formatMoney(summary.amountDue)}</TableCell>
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                </TableContainer>
+            )}
+
+            {orders.isSuccess && rows.some(({ summary }) => summary.amountPaid === null) && (
+                <Box sx={{ mt: 2 }}>
+                    <Typography variant="caption" color="text.secondary">
+                        Paid and due show — where the amount cannot be known: no orders endpoint returns payment
+                        totals, so a part-paid order&apos;s balance is not derivable from the API.
+                    </Typography>
+                </Box>
+            )}
+        </Container>
+    );
+};
 
 export default Dashboard;
