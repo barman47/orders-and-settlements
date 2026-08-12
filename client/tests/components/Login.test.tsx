@@ -12,7 +12,7 @@ vi.mock('@tanstack/react-router', () => ({
 
 import Login from '../../src/components/Login';
 import { renderWithProviders } from '../helpers/render';
-import { stubFetch, stubFetchNetworkError } from '../helpers/stubFetch';
+import { stubPost, stubPostNetworkError } from '../helpers/stubAxios';
 
 const VALID = { email: 'returning.user@example.com', password: 'password123' };
 
@@ -37,40 +37,40 @@ describe('Login', () => {
 
     describe('client-side validation', () => {
         it('reports every required field and sends nothing when the form is empty', async () => {
-            const fetchMock = stubFetch(200, { success: true });
+            const post = stubPost(200, { success: true });
             const user = userEvent.setup();
 
             await submit(user);
 
             expect(await screen.findByText('Email Address is required')).toBeInTheDocument();
             expect(screen.getByText('Password is required')).toBeInTheDocument();
-            expect(fetchMock).not.toHaveBeenCalled();
+            expect(post).not.toHaveBeenCalled();
         });
 
         it('rejects a malformed email address', async () => {
-            const fetchMock = stubFetch(200, { success: true });
+            const post = stubPost(200, { success: true });
             const user = await fillForm({ email: 'not-an-email' });
 
             await submit(user);
 
             expect(await screen.findByText('Invalid Email Address')).toBeInTheDocument();
-            expect(fetchMock).not.toHaveBeenCalled();
+            expect(post).not.toHaveBeenCalled();
         });
 
         it('lets a short password through — login checks presence, not length', async () => {
-            const fetchMock = stubFetch(401, { success: false, errors: { msg: 'Invalid email address or password' } });
+            const post = stubPost(401, { success: false, errors: { msg: 'Invalid email address or password' } });
             const user = await fillForm({ password: 'short' });
 
             await submit(user);
 
-            await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+            await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
             expect(screen.queryByText('Password must be at least 8 characters long')).not.toBeInTheDocument();
         });
     });
 
     describe('submission', () => {
         it('posts the credentials and redirects to the dashboard', async () => {
-            const fetchMock = stubFetch(200, {
+            const post = stubPost(200, {
                 success: true,
                 data: { _id: '1', email: VALID.email },
                 msg: 'Logged in successfully'
@@ -80,20 +80,16 @@ describe('Login', () => {
             await submit(user);
 
             await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/dashboard' }));
-            expect(fetchMock).toHaveBeenCalledWith(
+            expect(post).toHaveBeenCalledWith(
                 '/api/v1/auth/login',
-                expect.objectContaining({
-                    method: 'POST',
-                    // Without this the httpOnly access-token cookie is dropped.
-                    credentials: 'include',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ email: VALID.email, password: VALID.password })
-                })
+                { email: VALID.email, password: VALID.password },
+                // Without this the httpOnly access-token cookie is dropped.
+                expect.objectContaining({ withCredentials: true })
             );
         });
 
         it('shows the rejection without blaming a specific field', async () => {
-            stubFetch(401, { success: false, errors: { msg: 'Invalid email address or password' } });
+            stubPost(401, { success: false, errors: { msg: 'Invalid email address or password' } });
             const user = await fillForm();
 
             await submit(user);
@@ -106,7 +102,7 @@ describe('Login', () => {
         });
 
         it('pins server-side field errors to their inputs', async () => {
-            stubFetch(400, {
+            stubPost(400, {
                 success: false,
                 errors: { msg: 'Invalid sign in data', email: 'Email Address is required' }
             });
@@ -120,7 +116,7 @@ describe('Login', () => {
         });
 
         it('reports a reachability problem when the request never lands', async () => {
-            stubFetchNetworkError();
+            stubPostNetworkError();
             const user = await fillForm();
 
             await submit(user);
@@ -132,7 +128,7 @@ describe('Login', () => {
         });
 
         it('clears the previous failure once the user edits a field', async () => {
-            stubFetch(401, { success: false, errors: { msg: 'Invalid email address or password' } });
+            stubPost(401, { success: false, errors: { msg: 'Invalid email address or password' } });
             const user = await fillForm();
 
             await submit(user);

@@ -9,7 +9,6 @@ export default defineConfig({
         environment: 'jsdom',
         setupFiles: ['./tests/setup.ts'],
         include: ['tests/**/*.test.{ts,tsx}'],
-        restoreMocks: true,
-        unstubGlobals: true
+        restoreMocks: true
     }
 });

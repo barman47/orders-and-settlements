@@ -1,0 +1,15 @@
+{
+  "extends": "../tsconfig.app.json",
+
+  "compilerOptions": {
+    "tsBuildInfoFile": "../node_modules/.tmp/tsconfig.tests.tsbuildinfo",
+    /* `vite/client` for import.meta.env in the components under test, and the
+       jest-dom matchers that tests/setup.ts registers on expect. */
+    "types": ["vite/client", "@testing-library/jest-dom"]
+  },
+
+  /* Sits inside tests/ rather than alongside the other configs so the editor
+     resolves it as the nearest tsconfig for these files — src is pulled in
+     through the imports, and stays owned by tsconfig.app.json. */
+  "include": ["**/*.ts", "**/*.tsx"]
+}

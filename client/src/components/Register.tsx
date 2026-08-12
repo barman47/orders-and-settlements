@@ -1,6 +1,7 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { useState, type ChangeEvent, type SubmitEvent } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Link as RouterLink, useNavigate } from '@tanstack/react-router';
+import axios from 'axios';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -29,23 +30,18 @@ const Register = () => {
 
     const register = useMutation({
         mutationFn: async (payload: RegisterUserPayload): Promise<ApiResponse<AuthUser>> => {
-            let response: Response;
+            let body: ApiResponse<AuthUser> | undefined;
 
             try {
-                response = await fetch('/api/v1/auth/register', {
-                    method: 'POST',
-                    // The access token comes back as an httpOnly cookie.
-                    credentials: 'include',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
-                });
-            } catch {
-                throw new Error('Unable to reach the server. Check your connection and try again.');
+                ({ data: body } = await axios.post<ApiResponse<AuthUser>>('/api/v1/auth/register', payload, {
+                    withCredentials: true,
+                    validateStatus: () => true
+                }));
+            } catch (error) {
+                throw new Error('Unable to reach the server. Check your connection and try again.', { cause: error });
             }
 
-            const body = (await response.json().catch(() => null)) as ApiResponse<AuthUser> | null;
-
-            if (!response.ok || !body?.success) {
+            if (!body?.success) {
                 const { msg, ...fieldErrors } = (body?.errors ?? {}) as ApiErrorBody;
                 throw new Error(msg ?? 'Something went wrong. Please try again.', { cause: fieldErrors });
             }
@@ -71,7 +67,7 @@ const Register = () => {
         }
     };
 
-    const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
         event.preventDefault();
 
         const { errors: validationErrors, isValid } = validateRegisterUser(form);

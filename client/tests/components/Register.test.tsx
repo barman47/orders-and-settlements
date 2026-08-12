@@ -12,7 +12,7 @@ vi.mock('@tanstack/react-router', () => ({
 
 import Register from '../../src/components/Register';
 import { renderWithProviders } from '../helpers/render';
-import { stubFetch, stubFetchNetworkError } from '../helpers/stubFetch';
+import { stubPost, stubPostNetworkError } from '../helpers/stubAxios';
 
 const VALID = { email: 'new.user@example.com', password: 'password123' };
 
@@ -38,7 +38,7 @@ describe('Register', () => {
 
     describe('client-side validation', () => {
         it('reports every required field and sends nothing when the form is empty', async () => {
-            const fetchMock = stubFetch(201, { success: true });
+            const post = stubPost(201, { success: true });
             const user = userEvent.setup();
 
             await submit(user);
@@ -46,43 +46,43 @@ describe('Register', () => {
             expect(await screen.findByText('Email Address is required')).toBeInTheDocument();
             expect(screen.getByText('Password is required')).toBeInTheDocument();
             expect(screen.getByText('Confirm your password')).toBeInTheDocument();
-            expect(fetchMock).not.toHaveBeenCalled();
+            expect(post).not.toHaveBeenCalled();
         });
 
         it('rejects a malformed email address', async () => {
-            const fetchMock = stubFetch(201, { success: true });
+            const post = stubPost(201, { success: true });
             const user = await fillForm({ email: 'not-an-email' });
 
             await submit(user);
 
             expect(await screen.findByText('Invalid Email Address')).toBeInTheDocument();
-            expect(fetchMock).not.toHaveBeenCalled();
+            expect(post).not.toHaveBeenCalled();
         });
 
         it('rejects a password below the minimum length', async () => {
-            const fetchMock = stubFetch(201, { success: true });
+            const post = stubPost(201, { success: true });
             const user = await fillForm({ password: 'short', confirmPassword: 'short' });
 
             await submit(user);
 
             expect(await screen.findByText('Password must be at least 8 characters long')).toBeInTheDocument();
-            expect(fetchMock).not.toHaveBeenCalled();
+            expect(post).not.toHaveBeenCalled();
         });
 
         it('rejects a confirmation that does not match the password', async () => {
-            const fetchMock = stubFetch(201, { success: true });
+            const post = stubPost(201, { success: true });
             const user = await fillForm({ confirmPassword: 'password124' });
 
             await submit(user);
 
             expect(await screen.findByText('Passwords do not match')).toBeInTheDocument();
-            expect(fetchMock).not.toHaveBeenCalled();
+            expect(post).not.toHaveBeenCalled();
         });
     });
 
     describe('submission', () => {
         it('posts the credentials and redirects to the dashboard', async () => {
-            const fetchMock = stubFetch(201, {
+            const post = stubPost(201, {
                 success: true,
                 data: { _id: '1', email: VALID.email },
                 msg: 'User registered successfully'
@@ -92,24 +92,16 @@ describe('Register', () => {
             await submit(user);
 
             await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/dashboard' }));
-            expect(fetchMock).toHaveBeenCalledWith(
+            expect(post).toHaveBeenCalledWith(
                 '/api/v1/auth/register',
-                expect.objectContaining({
-                    method: 'POST',
-                    // Without this the httpOnly access-token cookie is dropped.
-                    credentials: 'include',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        email: VALID.email,
-                        password: VALID.password,
-                        confirmPassword: VALID.password
-                    })
-                })
+                { email: VALID.email, password: VALID.password, confirmPassword: VALID.password },
+                // Without this the httpOnly access-token cookie is dropped.
+                expect.objectContaining({ withCredentials: true })
             );
         });
 
         it('pins a duplicate-email error to the input and keeps the user on the page', async () => {
-            stubFetch(400, {
+            stubPost(400, {
                 success: false,
                 errors: { msg: 'User already exists', email: 'Email already exists' }
             });
@@ -123,7 +115,7 @@ describe('Register', () => {
         });
 
         it('shows the API message when validation fails server-side', async () => {
-            stubFetch(400, {
+            stubPost(400, {
                 success: false,
                 errors: { msg: 'Invalid signup data', password: 'Password must be at least 8 characters long' }
             });
@@ -136,7 +128,7 @@ describe('Register', () => {
         });
 
         it('reports a reachability problem when the request never lands', async () => {
-            stubFetchNetworkError();
+            stubPostNetworkError();
             const user = await fillForm();
 
             await submit(user);
@@ -148,7 +140,7 @@ describe('Register', () => {
         });
 
         it('clears the previous failure once the user edits a field', async () => {
-            stubFetch(400, { success: false, errors: { msg: 'User already exists', email: 'Email already exists' } });
+            stubPost(400, { success: false, errors: { msg: 'User already exists', email: 'Email already exists' } });
             const user = await fillForm();
 
             await submit(user);
