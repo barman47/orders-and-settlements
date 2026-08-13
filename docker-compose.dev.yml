@@ -1,0 +1,36 @@
+# Hot-reload overlay for docker-compose.yml. Run both files together:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+#
+# The app stays on http://localhost:8080, the same URL as the production stack:
+# the dev server listens on container port 80, reusing the published mapping,
+# because Compose appends `ports` on merge rather than replacing them.
+services:
+  api:
+    build:
+      target: dev
+    environment:
+      # Lax and non-Secure, which is what plain http needs. The production
+      # setting only survives localhost because Chrome treats it as trustworthy.
+      NODE_ENV: development
+    volumes:
+      # Narrow mounts: everything ts-node reads, and nothing that would shadow
+      # the node_modules installed for linux inside the image.
+      - ./src:/app/src
+      - ./tsconfig.json:/app/tsconfig.json
+
+  client:
+    build:
+      target: dev
+    environment:
+      # localhost inside this container is this container, so the Vite proxy
+      # has to name the API by its service name. process.env beats client/.env.
+      VITE_API: http://api:4000
+      # Bind mounts on Docker Desktop do not emit filesystem events, so the
+      # watcher has to poll. This is the cost of running the client in Docker.
+      CHOKIDAR_USEPOLLING: "true"
+    volumes:
+      - ./client:/app
+      # Anonymous volume, and load-bearing: it masks the host's node_modules,
+      # which hold darwin binaries this linux/musl container cannot execute.
+      - /app/node_modules

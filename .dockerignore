@@ -1,0 +1,10 @@
+node_modules
+build
+client
+tests
+jest.config.ts
+.git
+.gitignore
+# Secrets reach the container through compose at runtime, never baked into a layer.
+.env
+*.log

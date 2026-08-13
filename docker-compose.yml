@@ -1,12 +1,26 @@
 services:
   mongo:
     image: mongo:7
+    # A replica set is what makes transactions legal; one member is enough.
+    # paymentService.makePayment opens a transaction, so a standalone mongod
+    # rejects every payment with "Transaction numbers are only allowed on a
+    # replica set member or mongos".
+    #
+    # 27018 rather than the default, to leave a locally installed mongod alone.
+    # The port is overridden *inside* the container too, not just published:
+    # the member address below has to resolve both for the driver on the host
+    # and for mongod identifying itself, so it must be one address, one port.
     command: ["--replSet", "rs0", "--bind_ip_all", "--port", "27018"]
     ports:
       - "27018:27018"
     volumes:
       - mongo-data:/data/db
     healthcheck:
+      # Doubles as the initiator: rs.status() throws until the set exists.
+      #
+      # The member host must be reachable by the driver *and* map to this node,
+      # so it is localhost:27018 on both sides. That keeps `npm run dev` on the
+      # host working; see the api service for how the container reaches it.
       test: >
         mongosh --port 27018 --quiet --eval "
           try { rs.status().ok }
@@ -16,6 +30,32 @@ services:
       timeout: 5s
       retries: 20
       start_period: 10s
+
+  api:
+    build: .
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      # directConnection because the replica set advertises localhost:27018,
+      # which inside this container would mean this container. Connecting
+      # directly skips that discovery step; transactions still work, because the
+      # server is a replica set member either way.
+      MONGO_URI: mongodb://mongo:27018/orders-and-settlements?directConnection=true
+      # Both point at nginx, which is the only origin the browser ever sees.
+      CLIENT_URL: http://localhost:8080
+      ALLOWED_ORIGINS: http://localhost:8080
+    ports:
+      - "4000:4000"
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  client:
+    build: ./client
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
 
 volumes:
   mongo-data:
