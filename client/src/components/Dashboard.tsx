@@ -20,6 +20,7 @@ import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
 
+import RecordPaymentDialog from './RecordPaymentDialog';
 import { OrderStatus, type ApiErrorBody, type ApiResponse, type Order } from '../types';
 import { formatDate, formatMoney } from '../utils/format';
 import { isUnauthenticated } from '../utils/isUnauthenticated';
@@ -46,6 +47,7 @@ const FILTERS: StatusFilter[] = ['all', OrderStatus.Pending, OrderStatus.Partial
 const Dashboard = () => {
     const navigate = useNavigate();
     const [filter, setFilter] = useState<StatusFilter>('all');
+    const [payingOrder, setPayingOrder] = useState<Order | null>(null);
 
     const orders = useQuery({
         queryKey: ['orders'],
@@ -171,6 +173,7 @@ const Dashboard = () => {
                                 <TableCell align="right">Total</TableCell>
                                 <TableCell align="right">Paid</TableCell>
                                 <TableCell align="right">Due</TableCell>
+                                <TableCell align="right">Actions</TableCell>
                             </TableRow>
                         </TableHead>
                         <TableBody>
@@ -188,6 +191,16 @@ const Dashboard = () => {
                                     <TableCell align="right">{formatMoney(order.total)}</TableCell>
                                     <TableCell align="right">{formatMoney(summary.amountPaid)}</TableCell>
                                     <TableCell align="right">{formatMoney(summary.amountDue)}</TableCell>
+                                    <TableCell align="right">
+                                        <Button
+                                            size="small"
+                                            onClick={() => setPayingOrder(order)}
+                                            disabled={order.status === OrderStatus.Paid}
+                                            aria-label={`Record payment for ${order.customer}`}
+                                        >
+                                            Record payment
+                                        </Button>
+                                    </TableCell>
                                 </TableRow>
                             ))}
                         </TableBody>
@@ -203,6 +216,15 @@ const Dashboard = () => {
                     </Typography>
                 </Box>
             )}
+
+            {/* Keyed by order so each one opens a fresh form: a stale amount
+                carried over from the last order would be easy to submit by
+                accident. */}
+            <RecordPaymentDialog
+                key={payingOrder?._id ?? 'none'}
+                order={payingOrder}
+                onClose={() => setPayingOrder(null)}
+            />
         </Container>
     );
 };

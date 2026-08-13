@@ -120,12 +120,74 @@ describe(`POST ${PAYMENTS_URL}`, () => {
             expect(response.body.data.payment.status).toBe(PaymentStatus.Paid);
         });
 
-        it('ignores a date supplied by the client', async () => {
+    });
+
+    describe('the date the payment was made', () => {
+        it('records the date the client supplied', async () => {
             const { response } = await makePayment({
                 overrides: { date: '2020-01-01T00:00:00.000Z' }
             });
 
-            expect(response.body.data.payment.date).not.toBe('2020-01-01T00:00:00.000Z');
+            expect(response.status).toBe(201);
+            expect(response.body.data.payment.date).toBe('2020-01-01T00:00:00.000Z');
+        });
+
+        it('accepts the yyyy-mm-dd a date input produces', async () => {
+            const { response } = await makePayment({ overrides: { date: '2020-01-01' } });
+
+            expect(response.status).toBe(201);
+            expect(new Date(response.body.data.payment.date).toISOString()).toBe('2020-01-01T00:00:00.000Z');
+        });
+
+        it('falls back to now when the client omits it', async () => {
+            const before = Date.now();
+            const { response } = await makePayment({ overrides: { date: undefined } });
+            const recorded = new Date(response.body.data.payment.date).getTime();
+
+            expect(response.status).toBe(201);
+            expect(recorded).toBeGreaterThanOrEqual(before);
+            expect(recorded).toBeLessThanOrEqual(Date.now());
+        });
+
+        it('persists the supplied date, not just echoes it', async () => {
+            const { response } = await makePayment({ overrides: { date: '2020-01-01T00:00:00.000Z' } });
+            const stored = await PaymentModel.findById(response.body.data.payment._id).lean();
+
+            expect(stored!.date.toISOString()).toBe('2020-01-01T00:00:00.000Z');
+        });
+
+        it('responds 400 when the date is not a date', async () => {
+            const { response } = await makePayment({ overrides: { date: 'last thursday' } });
+
+            expect(response.status).toBe(400);
+            expect(response.body.errors).toMatchObject({ date: 'Invalid payment date' });
+        });
+
+        it('persists nothing when the date is rejected', async () => {
+            await makePayment({ overrides: { date: 'last thursday' } });
+
+            expect(await PaymentModel.countDocuments()).toBe(0);
+        });
+
+        it('responds 400 for a payment dated in the future', async () => {
+            const tomorrow = new Date();
+            tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+
+            const { response } = await makePayment({
+                overrides: { date: tomorrow.toISOString().slice(0, 10) }
+            });
+
+            expect(response.status).toBe(400);
+            expect(response.body.errors).toMatchObject({ date: 'Payment date cannot be in the future' });
+            expect(await PaymentModel.countDocuments()).toBe(0);
+        });
+
+        it('accepts a payment dated today', async () => {
+            const { response } = await makePayment({
+                overrides: { date: new Date().toISOString().slice(0, 10) }
+            });
+
+            expect(response.status).toBe(201);
         });
     });
 

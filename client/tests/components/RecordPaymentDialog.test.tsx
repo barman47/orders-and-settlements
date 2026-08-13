@@ -1,0 +1,228 @@
+import type { ReactNode } from 'react';
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import axios, { AxiosError, type AxiosResponse } from 'axios';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { navigate } = vi.hoisted(() => ({ navigate: vi.fn() }));
+
+vi.mock('@tanstack/react-router', () => ({
+    useNavigate: () => navigate,
+    Link: ({ to, children }: { to: string; children?: ReactNode }) => <a href={to}>{children}</a>
+}));
+
+import RecordPaymentDialog from '../../src/components/RecordPaymentDialog';
+import { OrderStatus, type Order } from '../../src/types';
+import { renderWithProviders } from '../helpers/render';
+
+const buildOrder = (overrides: Partial<Order> = {}): Order => ({
+    _id: 'order-1',
+    customer: 'Acme Ltd',
+    dueDate: '2099-01-01T00:00:00.000Z',
+    lineItems: [{ _id: 'line-1', description: 'Widget', quantity: 2, unitPrice: 500 }],
+    status: OrderStatus.Pending,
+    subTotal: 1000,
+    total: 1000,
+    user: 'user-1',
+    ...overrides
+});
+
+const stubPayment = () =>
+    vi.spyOn(axios, 'post').mockResolvedValue({
+        data: { success: true, data: { payment: { _id: 'payment-1' }, order: buildOrder() } },
+        status: 201
+    } as AxiosResponse);
+
+const stubPaymentFailure = (status: number, body: unknown) =>
+    vi.spyOn(axios, 'post').mockRejectedValue(
+        new AxiosError('Request failed', 'ERR_BAD_REQUEST', undefined, undefined, {
+            data: body,
+            status
+        } as AxiosResponse)
+    );
+
+const submit = (user: ReturnType<typeof userEvent.setup>) =>
+    user.click(screen.getByRole('button', { name: 'Record payment' }));
+
+describe('RecordPaymentDialog', () => {
+    beforeEach(() => {
+        navigate.mockClear();
+    });
+
+    it('renders nothing until an order is chosen', () => {
+        renderWithProviders(<RecordPaymentDialog order={null} onClose={vi.fn()} />);
+
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('shows the order total and what is still due', () => {
+        renderWithProviders(<RecordPaymentDialog order={buildOrder()} onClose={vi.fn()} />);
+
+        expect(screen.getByText('Acme Ltd')).toBeInTheDocument();
+        expect(screen.getByText('Order total $1,000.00 · Amount due $1,000.00')).toBeInTheDocument();
+    });
+
+    it('shows a dash for an amount due the API does not expose', () => {
+        renderWithProviders(
+            <RecordPaymentDialog order={buildOrder({ status: OrderStatus.PartiallyPaid })} onClose={vi.fn()} />
+        );
+
+        expect(screen.getByText('Order total $1,000.00 · Amount due —')).toBeInTheDocument();
+    });
+
+    it('requires an amount before sending anything', async () => {
+        const post = stubPayment();
+        const user = userEvent.setup();
+        renderWithProviders(<RecordPaymentDialog order={buildOrder()} onClose={vi.fn()} />);
+
+        await submit(user);
+
+        expect(await screen.findByText('Payment amount is required')).toBeInTheDocument();
+        expect(post).not.toHaveBeenCalled();
+    });
+
+    it('posts the amount against the order and closes', async () => {
+        const post = stubPayment();
+        const onClose = vi.fn();
+        const user = userEvent.setup();
+        renderWithProviders(<RecordPaymentDialog order={buildOrder()} onClose={onClose} />);
+
+        await user.type(screen.getByLabelText('Amount'), '400');
+        await submit(user);
+
+        await waitFor(() => expect(onClose).toHaveBeenCalled());
+        expect(post).toHaveBeenCalledWith(
+            '/api/v1/payments',
+            { orderId: 'order-1', amount: 400, date: undefined, note: undefined },
+            expect.objectContaining({ withCredentials: true })
+        );
+    });
+
+    describe('date', () => {
+        it('sends the chosen date', async () => {
+            const post = stubPayment();
+            const user = userEvent.setup();
+            renderWithProviders(<RecordPaymentDialog order={buildOrder()} onClose={vi.fn()} />);
+
+            await user.type(screen.getByLabelText('Amount'), '400');
+            await user.type(screen.getByLabelText('Date (optional)'), '2026-08-01');
+            await submit(user);
+
+            await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+            expect(post.mock.calls[0][1]).toMatchObject({ date: '2026-08-01' });
+        });
+
+        it('omits it when left blank, so the API applies its own default', async () => {
+            const post = stubPayment();
+            const user = userEvent.setup();
+            renderWithProviders(<RecordPaymentDialog order={buildOrder()} onClose={vi.fn()} />);
+
+            await user.type(screen.getByLabelText('Amount'), '400');
+            await submit(user);
+
+            await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+            expect((post.mock.calls[0][1] as { date?: string }).date).toBeUndefined();
+        });
+
+        it('says what leaving it blank will do', () => {
+            renderWithProviders(<RecordPaymentDialog order={buildOrder()} onClose={vi.fn()} />);
+
+            expect(screen.getByText('Leave blank to record it as today')).toBeInTheDocument();
+        });
+
+        it('stops the picker offering a day that has not happened yet', () => {
+            renderWithProviders(<RecordPaymentDialog order={buildOrder()} onClose={vi.fn()} />);
+
+            expect(screen.getByLabelText('Date (optional)')).toHaveAttribute(
+                'max',
+                new Date().toISOString().slice(0, 10)
+            );
+        });
+
+        it('refuses a future date before it reaches the API', async () => {
+            const post = stubPayment();
+            const user = userEvent.setup();
+            const tomorrow = new Date();
+            tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+            renderWithProviders(<RecordPaymentDialog order={buildOrder()} onClose={vi.fn()} />);
+
+            await user.type(screen.getByLabelText('Amount'), '400');
+            await user.type(screen.getByLabelText('Date (optional)'), tomorrow.toISOString().slice(0, 10));
+            await submit(user);
+
+            expect(await screen.findByText('Payment date cannot be in the future')).toBeInTheDocument();
+            expect(post).not.toHaveBeenCalled();
+        });
+    });
+
+    it('sends a note when one is given', async () => {
+        const post = stubPayment();
+        const user = userEvent.setup();
+        renderWithProviders(<RecordPaymentDialog order={buildOrder()} onClose={vi.fn()} />);
+
+        await user.type(screen.getByLabelText('Amount'), '400');
+        await user.type(screen.getByLabelText('Note (optional)'), 'Bank transfer');
+        await submit(user);
+
+        await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+        expect(post.mock.calls[0][1]).toMatchObject({ note: 'Bank transfer' });
+    });
+
+    it('puts the over-payment limit on the amount field, where it can be acted on', async () => {
+        stubPaymentFailure(409, {
+            success: false,
+            errors: {
+                msg: 'Invalid payment amount',
+                amount: 'Payment amount 700 cannot be more than 600 (order balance)'
+            }
+        });
+        const onClose = vi.fn();
+        const user = userEvent.setup();
+        renderWithProviders(<RecordPaymentDialog order={buildOrder()} onClose={onClose} />);
+
+        await user.type(screen.getByLabelText('Amount'), '700');
+        await submit(user);
+
+        expect(
+            await screen.findByText('Payment amount 700 cannot be more than 600 (order balance)')
+        ).toBeInTheDocument();
+        expect(screen.getByText('Invalid payment amount')).toBeInTheDocument();
+        // The dialog stays open so the amount can be corrected in place.
+        expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('reports an order that is already settled', async () => {
+        stubPaymentFailure(409, { success: false, errors: { msg: 'Order already fully paid' } });
+        const user = userEvent.setup();
+        renderWithProviders(<RecordPaymentDialog order={buildOrder()} onClose={vi.fn()} />);
+
+        await user.type(screen.getByLabelText('Amount'), '1');
+        await submit(user);
+
+        expect(await screen.findByText('Order already fully paid')).toBeInTheDocument();
+    });
+
+    it('sends an expired session to the login page', async () => {
+        stubPaymentFailure(401, { success: false, errors: { msg: 'Authentication required' } });
+        const user = userEvent.setup();
+        renderWithProviders(<RecordPaymentDialog order={buildOrder()} onClose={vi.fn()} />);
+
+        await user.type(screen.getByLabelText('Amount'), '400');
+        await submit(user);
+
+        await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/login' }));
+    });
+
+    it('reports a reachability problem when the request never lands', async () => {
+        vi.spyOn(axios, 'post').mockRejectedValue(new AxiosError('Network Error', 'ERR_NETWORK'));
+        const user = userEvent.setup();
+        renderWithProviders(<RecordPaymentDialog order={buildOrder()} onClose={vi.fn()} />);
+
+        await user.type(screen.getByLabelText('Amount'), '400');
+        await submit(user);
+
+        expect(
+            await screen.findByText('Unable to reach the server. Check your connection and try again.')
+        ).toBeInTheDocument();
+    });
+});

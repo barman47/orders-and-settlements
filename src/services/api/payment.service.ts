@@ -7,8 +7,14 @@ import { orderService } from './order.service';
 
 class PaymentService {
     async create(payment: CreatePaymentPayload, session?: ClientSession): Promise<PaymentDocument> {
-        const { amount, note, orderId } = payment;
-        const [newPayment] = await PaymentModel.create([{ amount, note, orderId }], { session });
+        const { amount, note, orderId, date } = payment;
+        // `date` is spread in only when supplied: passing the key with an
+        // undefined value would still let the schema default apply, but saying
+        // so explicitly keeps the fallback obvious.
+        const [newPayment] = await PaymentModel.create(
+            [{ amount, note, orderId, ...(date ? { date } : {}) }],
+            { session }
+        );
         return newPayment;
     }
 

@@ -20,4 +20,4 @@ export interface Payment {
 
 export type PaymentDocument = Payment & Document;
 
-export type CreatePaymentPayload = Pick<Payment, 'amount' | 'note' | 'orderId'>
+export type CreatePaymentPayload = Pick<Payment, 'amount' | 'note' | 'orderId'> & { date?: Date };

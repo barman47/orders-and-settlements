@@ -1,5 +1,7 @@
 import Validator from 'validator';
 import isEmpty from '@app/utils/isEmpty'
+import isValidDate from '@app/utils/isValidDate';
+import isFutureDate from '@app/utils/isFutureDate';
 import { CreatePaymentPayload, ErrorObject } from '@app/types';
 
 export const validateCreatePayment = (data: CreatePaymentPayload): ErrorObject<CreatePaymentPayload> => {
@@ -21,7 +23,15 @@ export const validateCreatePayment = (data: CreatePaymentPayload): ErrorObject<C
     if (paymentData.amount === 0) {
         errors.amount = 'Payment amount is required' as unknown as number;;
     }
-    
+
+    if (!isEmpty(paymentData.date)) {
+        if (!isValidDate(paymentData.date!.toString())) {
+            errors.date = 'Invalid payment date' as unknown as Date;
+        } else if (isFutureDate(paymentData.date!.toString())) {
+            errors.date = 'Payment date cannot be in the future' as unknown as Date;
+        }
+    }
+
     return {
         errors,
         isValid: isEmpty(errors)

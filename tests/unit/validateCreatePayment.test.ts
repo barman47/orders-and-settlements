@@ -92,6 +92,71 @@ describe('validateCreatePayment', () => {
         });
     });
 
+    describe('date', () => {
+        it.each([
+            ['omitted', undefined],
+            ['an empty string', ''],
+            ['null', null]
+        ])('is optional, so %s leaves the schema default to apply', (_label, date) => {
+            const { errors, isValid } = validate({ date });
+
+            expect(isValid).toBe(true);
+            expect(errors.date).toBeUndefined();
+        });
+
+        it('accepts the yyyy-mm-dd a date input produces', () => {
+            expect(validate({ date: '2026-08-13' }).isValid).toBe(true);
+        });
+
+        it('accepts a full ISO timestamp', () => {
+            expect(validate({ date: '2026-08-13T09:30:00.000Z' }).isValid).toBe(true);
+        });
+
+        it('rejects something that is not a date', () => {
+            const { errors, isValid } = validate({ date: 'last thursday' });
+
+            expect(isValid).toBe(false);
+            expect(errors.date).toBe('Invalid payment date');
+        });
+
+        describe('a date that has not happened yet', () => {
+            // Relative to now, so the suite cannot rot into the past.
+            const daysFromToday = (days: number) => {
+                const date = new Date();
+                date.setUTCDate(date.getUTCDate() + days);
+                return date.toISOString().slice(0, 10);
+            };
+
+            it('accepts today', () => {
+                expect(validate({ date: daysFromToday(0) }).isValid).toBe(true);
+            });
+
+            it('accepts yesterday', () => {
+                expect(validate({ date: daysFromToday(-1) }).isValid).toBe(true);
+            });
+
+            it('rejects tomorrow', () => {
+                const { errors, isValid } = validate({ date: daysFromToday(1) });
+
+                expect(isValid).toBe(false);
+                expect(errors.date).toBe('Payment date cannot be in the future');
+            });
+
+            it('rejects a date well into the future', () => {
+                expect(validate({ date: daysFromToday(365) }).errors.date).toBe(
+                    'Payment date cannot be in the future'
+                );
+            });
+
+            it('accepts a timestamp later today, which is still the current day', () => {
+                const endOfToday = new Date();
+                endOfToday.setUTCHours(23, 59, 0, 0);
+
+                expect(validate({ date: endOfToday.toISOString() }).isValid).toBe(true);
+            });
+        });
+    });
+
     it('reports every offending field at once when the payload is empty', () => {
         const { errors, isValid } = validateCreatePayment({} as CreatePaymentPayload);
 

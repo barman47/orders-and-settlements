@@ -31,3 +31,18 @@ not depend on a developer's local `.env`.
 ### Assumptions
 - lineItems is a sub-schema because line items will most likely always be tied to their orders.
 - Order due date cannot be set to a date that is in the past
+- Payment dates cannot be recorded for future dates. "Future" is measured against the end of the
+  current **UTC day**, not the current instant — see `src/utils/isFutureDate.ts`, mirrored in
+  `client/src/utils/isFutureDate.ts`.
+
+  A `<input type="date">` sends `yyyy-mm-dd`, which parses to midnight UTC, so a naive
+  `date > now` comparison looks correct but rejects a legitimate payment for anyone far enough
+  east: at local `2026-08-14 01:00` in UTC+13 the browser sends `2026-08-14` while UTC now is
+  still `2026-08-13 12:00`, and the payment just taken is refused as being in the future.
+  Allowing the whole of the current UTC day avoids that while still refusing any genuinely later
+  date. The trade-off is that a timestamp a few hours ahead but within today is accepted, which
+  seemed the right way round while the field's granularity is a day.
+
+  Making timestamps and dates timezone aware (see **Improvements** above) is the real fix: the
+  guard could then compare against the payer's own "today" rather than approximating it with a
+  UTC day, and the approximation could be dropped.

@@ -160,6 +160,60 @@ describe('Dashboard', () => {
         expect(screen.queryByText('Authentication required')).not.toBeInTheDocument();
     });
 
+    describe('recording a payment', () => {
+        it('offers the action on an unsettled order', async () => {
+            stubOrders([buildOrder()]);
+            renderWithProviders(<Dashboard />);
+
+            expect(await screen.findByRole('button', { name: 'Record payment for Acme Ltd' })).toBeEnabled();
+        });
+
+        it('withholds it on a settled one, which the API would reject anyway', async () => {
+            stubOrders([buildOrder({ status: OrderStatus.Paid })]);
+            renderWithProviders(<Dashboard />);
+
+            expect(await screen.findByRole('button', { name: 'Record payment for Acme Ltd' })).toBeDisabled();
+        });
+
+        it('opens a dialog for the chosen order', async () => {
+            const user = userEvent.setup();
+            stubOrders([
+                buildOrder({ _id: '1', customer: 'Acme Ltd' }),
+                buildOrder({ _id: '2', customer: 'Globex Inc', total: 250, subTotal: 250 })
+            ]);
+            renderWithProviders(<Dashboard />);
+
+            await user.click(await screen.findByRole('button', { name: 'Record payment for Globex Inc' }));
+
+            const dialog = within(screen.getByRole('dialog'));
+            expect(dialog.getByText('Globex Inc')).toBeInTheDocument();
+            expect(dialog.getByText('Order total $250.00 · Amount due $250.00')).toBeInTheDocument();
+        });
+
+        it('refetches the orders once a payment lands, so the status is current', async () => {
+            const user = userEvent.setup();
+            const get = stubOrders([buildOrder()]);
+            vi.spyOn(axios, 'post').mockResolvedValue({
+                data: { success: true, data: { payment: {}, order: {} } },
+                status: 201
+            } as AxiosResponse);
+            renderWithProviders(<Dashboard />);
+
+            await user.click(await screen.findByRole('button', { name: 'Record payment for Acme Ltd' }));
+            await user.type(screen.getByLabelText('Amount'), '400');
+
+            get.mockResolvedValue({
+                data: { success: true, data: [buildOrder({ status: OrderStatus.PartiallyPaid })] },
+                status: 200
+            } as AxiosResponse);
+            await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Record payment' }));
+
+            await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+            // Scoped to the row: the filter button carries the same label.
+            await waitFor(async () => expect((await rowFor('Acme Ltd'))[1]).toHaveTextContent('Partially paid'));
+        });
+    });
+
     it('surfaces a server failure with a way to retry', async () => {
         const get = stubOrdersFailure(500, { success: false, errors: { msg: 'Internal server error' } });
         renderWithProviders(<Dashboard />);
