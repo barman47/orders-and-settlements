@@ -18,6 +18,7 @@ not depend on a developer's local `.env`.
 - Use a global logger or logging system in `utils/logger.ts` instead of `console.*` logs
 - Implement short-lived access tokens with refresh-tokens
 - Make timestamps and dates timezone aware in order to be able to accurately filter or find cutomer data based on the timezone they are operating from
+- Paginate the order endpoints
 
 ### Known issues
 - **The duplicate-email check is not atomic.** The `getUserByEmail` guard in the controller is
@@ -29,3 +30,4 @@ not depend on a developer's local `.env`.
 
 ### Assumptions
 - lineItems is a sub-schema because line items will most likely always be tied to their orders.
+- Order due date cannot be set to a date that is in the past

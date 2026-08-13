@@ -177,7 +177,18 @@ describe('validateCreateOrder', () => {
             const { error, isValid } = validateLineItem({ quantity: -1 });
 
             expect(isValid).toBe(false);
-            expect(error.quantity).toBe('-1 is invalid');
+            expect(error.quantity).toBe('Quantity must be at least 1');
+        });
+
+        it('rejects a fraction of a line item', () => {
+            const { error, isValid } = validateLineItem({ quantity: 0.5 });
+
+            expect(isValid).toBe(false);
+            expect(error.quantity).toBe('Quantity must be at least 1');
+        });
+
+        it('accepts the minimum', () => {
+            expect(validateLineItem({ quantity: 1 }).isValid).toBe(true);
         });
 
         it('rejects a non-numeric quantity', () => {

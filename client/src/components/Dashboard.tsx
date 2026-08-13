@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate } from '@tanstack/react-router';
+import { Link as RouterLink, useNavigate } from '@tanstack/react-router';
 import axios from 'axios';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -22,6 +22,7 @@ import Typography from '@mui/material/Typography';
 
 import { OrderStatus, type ApiErrorBody, type ApiResponse, type Order } from '../types';
 import { formatDate, formatMoney } from '../utils/format';
+import { isUnauthenticated } from '../utils/isUnauthenticated';
 import { summariseOrder } from '../utils/orderSummary';
 
 type StatusFilter = OrderStatus | 'all';
@@ -41,9 +42,6 @@ const STATUS_COLOURS: Record<OrderStatus, 'default' | 'info' | 'success' | 'erro
 };
 
 const FILTERS: StatusFilter[] = ['all', OrderStatus.Pending, OrderStatus.PartiallyPaid, OrderStatus.Paid, OrderStatus.Overdue];
-
-const isUnauthenticated = (error: Error | null): boolean =>
-    axios.isAxiosError(error?.cause) && error.cause.response?.status === 401;
 
 const Dashboard = () => {
     const navigate = useNavigate();
@@ -74,8 +72,6 @@ const Dashboard = () => {
     const unauthenticated = isUnauthenticated(orders.error);
 
     useEffect(() => {
-        // There is no session endpoint to consult, so a rejected read is the
-        // only signal that the cookie is missing or expired.
         if (unauthenticated) {
             navigate({ to: '/login' });
         }
@@ -91,14 +87,29 @@ const Dashboard = () => {
 
     return (
         <Container maxWidth="lg" sx={{ py: { xs: 3, sm: 5 } }}>
-            <Stack spacing={1} sx={{ mb: 3 }}>
-                <Typography variant="h1" component="h1">
-                    Orders
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
-                    What each customer owes, and what is already settled.
-                </Typography>
-            </Stack>
+            <Box
+                sx={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    gap: 2,
+                    justifyContent: 'space-between',
+                    alignItems: 'flex-start',
+                    mb: 3
+                }}
+            >
+                <Stack spacing={1}>
+                    <Typography variant="h1" component="h1">
+                        Orders
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary">
+                        What each customer owes, and what is already settled.
+                    </Typography>
+                </Stack>
+
+                <Button component={RouterLink} to="/orders/new" variant="contained">
+                    New order
+                </Button>
+            </Box>
 
             <ToggleButtonGroup
                 exclusive
@@ -136,11 +147,16 @@ const Dashboard = () => {
 
             {orders.isSuccess && rows.length === 0 && (
                 <Paper variant="outlined" sx={{ p: 6, textAlign: 'center' }}>
-                    <Typography color="text.secondary">
+                    <Typography color="text.secondary" sx={{ mb: orders.data.length === 0 ? 2 : 0 }}>
                         {orders.data.length === 0
                             ? 'No orders yet. Create one to start tracking payments.'
                             : 'No orders match this filter.'}
                     </Typography>
+                    {orders.data.length === 0 && (
+                        <Button component={RouterLink} to="/orders/new" variant="contained">
+                            Create an order
+                        </Button>
+                    )}
                 </Paper>
             )}
 

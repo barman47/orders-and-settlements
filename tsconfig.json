@@ -104,8 +104,10 @@
   },
 
   /* Tests are run by ts-jest, not emitted by `npm run build`. Without this,
-     rootDir "./" would pull tests/ and jest.config.ts into build/. */
-  "exclude": ["node_modules", "build", "tests", "jest.config.ts"],
+     rootDir "./" would pull tests/ and jest.config.ts into build/.
+     client/ is its own project with its own tsconfig and a bundler module
+     resolution; compiling it here fails and would emit into build/client. */
+  "exclude": ["node_modules", "build", "tests", "jest.config.ts", "client"],
 
   /* ts-node only loads files reachable from the entry point by default, which
      skips src/@types/express — the Request.user augmentation would compile

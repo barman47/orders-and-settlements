@@ -2,6 +2,7 @@ import { Schema, model } from 'mongoose';
 
 import { LineItem, OrderDocument as Order, ORDER_STATUS_VALUES, OrderStatus } from '@app/types';
 import isValidTotal from '@app/utils/isValidAmount';
+import { MINIMUM_LINE_ITEM_QUANTITY } from '@app/utils/constants';
 import { orderService } from '@app/services/api/order.service';
 
 const LineItemSchema = new Schema<LineItem>(({
@@ -13,6 +14,8 @@ const LineItemSchema = new Schema<LineItem>(({
 
     quantity: {
         type: Number,
+        required: [true, 'Quantity is required'],
+        min: [MINIMUM_LINE_ITEM_QUANTITY, `Quantity must be at least ${MINIMUM_LINE_ITEM_QUANTITY}`]
     },
 
     unitPrice: {

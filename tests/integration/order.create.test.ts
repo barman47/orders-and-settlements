@@ -149,6 +149,7 @@ describe(`POST ${ORDERS_URL}`, () => {
         it.each([
             ['a missing description', { description: undefined }],
             ['a zero quantity', { quantity: 0 }],
+            ['a fractional quantity', { quantity: 0.5 }],
             ['a negative unit price', { unitPrice: -5 }],
             ['a non-numeric quantity', { quantity: 'two' }]
         ])('responds 400, not 500, for a line item with %s', async (_label, overrides) => {

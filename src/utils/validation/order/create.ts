@@ -2,6 +2,7 @@ import Validator from 'validator';
 import isEmpty from '@app/utils/isEmpty'
 import { CreateOrderPayload, ErrorObject, CreateLineItemPayload, UpdateOrderPayload } from '@app/types';
 import isValidDate from '@app/utils/isValidDate';
+import { MINIMUM_LINE_ITEM_QUANTITY } from '@app/utils/constants';
 
 const missingLineItem = (): CreateLineItemPayload => ({
     description: 'Line item description is required',
@@ -46,11 +47,11 @@ const validateLineItems = (lineItems: CreateLineItemPayload[]): ErrorObject<Crea
         
         if (isNaN(lineItemData.quantity)) {
             lineItemError.quantity = 'Invalid quantity' as unknown as number;
-        } else if (lineItemData.quantity <= 0) {
-            lineItemError.quantity = `${lineItemData.quantity} is invalid` as unknown as number;
+        } else if (lineItemData.quantity < MINIMUM_LINE_ITEM_QUANTITY) {
+            lineItemError.quantity = `Quantity must be at least ${MINIMUM_LINE_ITEM_QUANTITY}` as unknown as number;
         }
         if (lineItemData.quantity === 0) {
-            lineItemError.quantity = 'Quantity is required' as unknown as number;;
+            lineItemError.quantity = 'Quantity is required' as unknown as number;
         }
 
         return lineItemError;

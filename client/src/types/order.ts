@@ -33,3 +33,25 @@ export interface Order {
     amountPaid?: number;
     amountDue?: number;
 }
+
+export type CreateLineItemPayload = Omit<LineItem, '_id'>;
+
+export type OrderTotals = Pick<Order, 'subTotal' | 'total'>;
+
+/* subTotal and total are absent by design: the API recomputes both from the
+   line items in a pre('validate') hook and never accepts them from a client. */
+export type CreateOrderPayload = Pick<Order, 'customer' | 'dueDate'> & {
+    lineItems: CreateLineItemPayload[];
+};
+
+export interface LineItemErrors {
+    description?: string;
+    quantity?: string;
+    unitPrice?: string;
+}
+
+export interface CreateOrderErrors {
+    customer?: string;
+    dueDate?: string;
+    lineItems?: LineItemErrors[];
+}
