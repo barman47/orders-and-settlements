@@ -19,6 +19,10 @@ import TableRow from '@mui/material/TableRow';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Typography from '@mui/material/Typography';
+import AddIcon from '@mui/icons-material/Add';
+import PaymentsIcon from '@mui/icons-material/Payments';
+import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
+import RefreshIcon from '@mui/icons-material/Refresh';
 
 import RecordPaymentDialog from './RecordPaymentDialog';
 import { OrderStatus, type ApiErrorBody, type ApiResponse, type Order } from '../types';
@@ -124,7 +128,7 @@ const Dashboard = () => {
                     </Typography>
                 </Stack>
 
-                <Button component={RouterLink} to="/orders/new" variant="contained">
+                <Button component={RouterLink} to="/orders/new" variant="contained" startIcon={<AddIcon />}>
                     New order
                 </Button>
             </Box>
@@ -160,7 +164,12 @@ const Dashboard = () => {
                 <Alert
                     severity="error"
                     action={
-                        <Button color="inherit" size="small" onClick={() => void orders.refetch()}>
+                        <Button
+                            color="inherit"
+                            size="small"
+                            startIcon={<RefreshIcon />}
+                            onClick={() => void orders.refetch()}
+                        >
                             Retry
                         </Button>
                     }
@@ -171,13 +180,14 @@ const Dashboard = () => {
 
             {orders.isSuccess && rows.length === 0 && (
                 <Paper variant="outlined" sx={{ p: 6, textAlign: 'center' }}>
+                    <ReceiptLongIcon sx={{ fontSize: 48, color: 'text.disabled', mb: 1 }} />
                     <Typography color="text.secondary" sx={{ mb: filter === 'all' ? 2 : 0 }}>
                         {filter === 'all'
                             ? 'No orders yet. Create one to start tracking payments.'
                             : 'No orders match this filter.'}
                     </Typography>
                     {filter === 'all' && (
-                        <Button component={RouterLink} to="/orders/new" variant="contained">
+                        <Button component={RouterLink} to="/orders/new" variant="contained" startIcon={<AddIcon />}>
                             Create an order
                         </Button>
                     )}
@@ -230,6 +240,7 @@ const Dashboard = () => {
                                     <TableCell align="right">
                                         <Button
                                             size="small"
+                                            startIcon={<PaymentsIcon />}
                                             onClick={() => setPayingOrder(order)}
                                             disabled={order.status === OrderStatus.Paid}
                                             aria-label={`Record payment for ${order.customer}`}

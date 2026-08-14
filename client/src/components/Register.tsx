@@ -7,13 +7,16 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
-import Checkbox from '@mui/material/Checkbox';
 import CircularProgress from '@mui/material/CircularProgress';
-import FormControlLabel from '@mui/material/FormControlLabel';
+import IconButton from '@mui/material/IconButton';
+import InputAdornment from '@mui/material/InputAdornment';
 import Link from '@mui/material/Link';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
+import PersonAddIcon from '@mui/icons-material/PersonAdd';
+import VisibilityIcon from '@mui/icons-material/Visibility';
+import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 
 import type { ApiErrorBody, ApiResponse, AuthUser, RegisterUserPayload } from '../types';
 import { MINIMUM_PASSWORD_LENGTH } from '../utils/constants';
@@ -129,6 +132,22 @@ const Register = () => {
                                 error={Boolean(errors.password)}
                                 helperText={errors.password || `At least ${MINIMUM_PASSWORD_LENGTH} characters`}
                                 disabled={register.isPending}
+                                slotProps={{
+                                    input: {
+                                        endAdornment: (
+                                            <InputAdornment position="end">
+                                                <IconButton
+                                                    aria-label={showPasswords ? 'Hide passwords' : 'Show passwords'}
+                                                    onClick={() => setShowPasswords((shown) => !shown)}
+                                                    edge="end"
+                                                    disabled={register.isPending}
+                                                >
+                                                    {showPasswords ? <VisibilityOffIcon /> : <VisibilityIcon />}
+                                                </IconButton>
+                                            </InputAdornment>
+                                        )
+                                    }
+                                }}
                             />
 
                             <TextField
@@ -141,16 +160,22 @@ const Register = () => {
                                 error={Boolean(errors.confirmPassword)}
                                 helperText={errors.confirmPassword || ' '}
                                 disabled={register.isPending}
-                            />
-
-                            <FormControlLabel
-                                control={
-                                    <Checkbox
-                                        checked={showPasswords}
-                                        onChange={(event) => setShowPasswords(event.target.checked)}
-                                    />
-                                }
-                                label="Show passwords"
+                                slotProps={{
+                                    input: {
+                                        endAdornment: (
+                                            <InputAdornment position="end">
+                                                <IconButton
+                                                    aria-label={showPasswords ? 'Hide passwords' : 'Show passwords'}
+                                                    onClick={() => setShowPasswords((shown) => !shown)}
+                                                    edge="end"
+                                                    disabled={register.isPending}
+                                                >
+                                                    {showPasswords ? <VisibilityOffIcon /> : <VisibilityIcon />}
+                                                </IconButton>
+                                            </InputAdornment>
+                                        )
+                                    }
+                                }}
                             />
 
                             <Button
@@ -158,7 +183,7 @@ const Register = () => {
                                 variant="contained"
                                 size="large"
                                 disabled={register.isPending}
-                                startIcon={register.isPending ? <CircularProgress size={16} color="inherit" /> : null}
+                                startIcon={register.isPending ? <CircularProgress size={16} color="inherit" /> : <PersonAddIcon />}
                             >
                                 {register.isPending ? 'Creating account…' : 'Create account'}
                             </Button>

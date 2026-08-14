@@ -6,6 +6,8 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Toolbar from '@mui/material/Toolbar';
 import Typography from '@mui/material/Typography';
+import LogoutIcon from '@mui/icons-material/Logout';
+import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
 
 import { fetchSession, sessionQueryKey } from '../utils/session';
 
@@ -36,6 +38,7 @@ const AppHeader = () => {
     return (
         <AppBar position="static" color="transparent" elevation={0} sx={{ borderBottom: 1, borderColor: 'divider' }}>
             <Toolbar sx={{ gap: 2 }}>
+                <ReceiptLongIcon color="primary" />
                 <Typography variant="body1" sx={{ fontWeight: 600 }}>
                     Orders &amp; Settlements
                 </Typography>
@@ -45,7 +48,13 @@ const AppHeader = () => {
                 <Typography variant="body2" color="text.secondary">
                     {session.data.email}
                 </Typography>
-                <Button size="small" color="inherit" onClick={() => logout.mutate()} disabled={logout.isPending}>
+                <Button
+                    size="small"
+                    color="inherit"
+                    startIcon={<LogoutIcon />}
+                    onClick={() => logout.mutate()}
+                    disabled={logout.isPending}
+                >
                     {logout.isPending ? 'Signing out…' : 'Sign out'}
                 </Button>
             </Toolbar>

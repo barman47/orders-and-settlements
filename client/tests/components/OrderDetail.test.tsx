@@ -228,7 +228,7 @@ describe('OrderDetail', () => {
             renderWithProviders(<OrderDetail />);
 
             expect(await screen.findByText('Order does not exist')).toBeInTheDocument();
-            expect(screen.getByRole('link', { name: '← Back to orders' })).toHaveAttribute('href', '/dashboard');
+            expect(screen.getByRole('link', { name: 'Back to orders' })).toHaveAttribute('href', '/dashboard');
         });
 
         it('sends an unauthenticated visitor to the login page', async () => {

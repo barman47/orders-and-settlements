@@ -7,13 +7,16 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
-import Checkbox from '@mui/material/Checkbox';
 import CircularProgress from '@mui/material/CircularProgress';
-import FormControlLabel from '@mui/material/FormControlLabel';
+import IconButton from '@mui/material/IconButton';
+import InputAdornment from '@mui/material/InputAdornment';
 import Link from '@mui/material/Link';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
+import LoginIcon from '@mui/icons-material/Login';
+import VisibilityIcon from '@mui/icons-material/Visibility';
+import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 
 import type { ApiErrorBody, ApiResponse, AuthUser, LoginPayload } from '../types';
 import { sessionQueryKey } from '../utils/session';
@@ -130,16 +133,22 @@ const Login = () => {
                                 error={Boolean(errors.password)}
                                 helperText={errors.password || ' '}
                                 disabled={login.isPending}
-                            />
-
-                            <FormControlLabel
-                                control={
-                                    <Checkbox
-                                        checked={showPassword}
-                                        onChange={(event) => setShowPassword(event.target.checked)}
-                                    />
-                                }
-                                label="Show password"
+                                slotProps={{
+                                    input: {
+                                        endAdornment: (
+                                            <InputAdornment position="end">
+                                                <IconButton
+                                                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                                                    onClick={() => setShowPassword((shown) => !shown)}
+                                                    edge="end"
+                                                    disabled={login.isPending}
+                                                >
+                                                    {showPassword ? <VisibilityOffIcon /> : <VisibilityIcon />}
+                                                </IconButton>
+                                            </InputAdornment>
+                                        )
+                                    }
+                                }}
                             />
 
                             <Button
@@ -147,7 +156,7 @@ const Login = () => {
                                 variant="contained"
                                 size="large"
                                 disabled={login.isPending}
-                                startIcon={login.isPending ? <CircularProgress size={16} color="inherit" /> : null}
+                                startIcon={login.isPending ? <CircularProgress size={16} color="inherit" /> : <LoginIcon />}
                             >
                                 {login.isPending ? 'Signing in…' : 'Sign in'}
                             </Button>

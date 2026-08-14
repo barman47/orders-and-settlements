@@ -7,6 +7,7 @@ import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
 import Container from '@mui/material/Container';
 import Stack from '@mui/material/Stack';
+import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 
 import OrderForm from './OrderForm';
 import { OrderStatus, type ApiErrorBody, type ApiResponse, type Order } from '../types';
@@ -62,8 +63,14 @@ const EditOrder = () => {
     if (order.isError) {
         return (
             <Container maxWidth="md" sx={{ py: { xs: 3, sm: 5 } }}>
-                <Button component={RouterLink} to="/dashboard" color="inherit" sx={{ mb: 2, px: 0 }}>
-                    ← Back to orders
+                <Button
+                    component={RouterLink}
+                    to="/dashboard"
+                    color="inherit"
+                    startIcon={<ArrowBackIcon />}
+                    sx={{ mb: 2, px: 0 }}
+                >
+                    Back to orders
                 </Button>
                 {!unauthenticated && <Alert severity="error">{order.error.message}</Alert>}
             </Container>
@@ -76,9 +83,10 @@ const EditOrder = () => {
                 <Button
                     onClick={() => navigate({ to: '/orders/$orderId', params: { orderId: order.data._id } })}
                     color="inherit"
+                    startIcon={<ArrowBackIcon />}
                     sx={{ mb: 2, px: 0 }}
                 >
-                    ← Back to the order
+                    Back to the order
                 </Button>
                 <Alert severity="info">
                     This order has been paid in full, so it can no longer be edited.

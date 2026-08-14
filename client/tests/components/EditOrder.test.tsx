@@ -100,7 +100,7 @@ describe('EditOrder', () => {
             stubOrder(buildOrder({ status: OrderStatus.Paid }));
             renderWithProviders(<EditOrder />);
 
-            await user.click(await screen.findByRole('button', { name: '← Back to the order' }));
+            await user.click(await screen.findByRole('button', { name: 'Back to the order' }));
 
             expect(navigate).toHaveBeenCalledWith({ to: '/orders/$orderId', params: { orderId: 'order-1' } });
         });

@@ -18,6 +18,11 @@ import TableContainer from '@mui/material/TableContainer';
 import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
+import ArrowBackIcon from '@mui/icons-material/ArrowBack';
+import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined';
+import EditIcon from '@mui/icons-material/Edit';
+import PaymentsIcon from '@mui/icons-material/Payments';
+import RefreshIcon from '@mui/icons-material/Refresh';
 
 import DeleteOrderDialog from './DeleteOrderDialog';
 import RecordPaymentDialog from './RecordPaymentDialog';
@@ -76,8 +81,14 @@ const OrderDetail = () => {
     }, [unauthenticated, navigate]);
 
     const backToOrders = (
-        <Button component={RouterLink} to="/dashboard" color="inherit" sx={{ mb: 2, px: 0 }}>
-            ← Back to orders
+        <Button
+            component={RouterLink}
+            to="/dashboard"
+            color="inherit"
+            startIcon={<ArrowBackIcon />}
+            sx={{ mb: 2, px: 0 }}
+        >
+            Back to orders
         </Button>
     );
 
@@ -99,7 +110,12 @@ const OrderDetail = () => {
                     <Alert
                         severity="error"
                         action={
-                            <Button color="inherit" size="small" onClick={() => void order.refetch()}>
+                            <Button
+                                color="inherit"
+                                size="small"
+                                startIcon={<RefreshIcon />}
+                                onClick={() => void order.refetch()}
+                            >
                                 Retry
                             </Button>
                         }
@@ -145,6 +161,7 @@ const OrderDetail = () => {
 
                 <Stack direction="row" spacing={1}>
                     <Button
+                        startIcon={<EditIcon />}
                         onClick={() =>
                             navigate({ to: '/orders/$orderId/edit', params: { orderId: order.data._id } })
                         }
@@ -152,11 +169,12 @@ const OrderDetail = () => {
                     >
                         Edit
                     </Button>
-                    <Button color="error" onClick={() => setDeleting(true)}>
+                    <Button color="error" startIcon={<DeleteOutlinedIcon />} onClick={() => setDeleting(true)}>
                         Delete
                     </Button>
                     <Button
                         variant="contained"
+                        startIcon={<PaymentsIcon />}
                         onClick={() => setPaying(true)}
                         disabled={order.data.status === OrderStatus.Paid}
                     >
@@ -249,7 +267,12 @@ const OrderDetail = () => {
                 <Alert
                     severity="error"
                     action={
-                        <Button color="inherit" size="small" onClick={() => void payments.refetch()}>
+                        <Button
+                            color="inherit"
+                            size="small"
+                            startIcon={<RefreshIcon />}
+                            onClick={() => void payments.refetch()}
+                        >
                             Retry
                         </Button>
                     }

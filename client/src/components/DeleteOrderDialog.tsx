@@ -10,6 +10,9 @@ import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
+import Stack from '@mui/material/Stack';
+import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined';
+import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 
 import type { ApiErrorBody, ApiResponse, Order } from '../types';
 import { paymentsQueryKey } from '../utils/fetchPayments';
@@ -61,7 +64,12 @@ const DeleteOrderDialog = ({ order, onClose }: DeleteOrderDialogProps) => {
 
     return (
         <Dialog open onClose={remove.isPending ? undefined : onClose} fullWidth maxWidth="xs">
-            <DialogTitle>Delete this order?</DialogTitle>
+            <DialogTitle>
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                    <WarningAmberIcon color="error" />
+                    <span>Delete this order?</span>
+                </Stack>
+            </DialogTitle>
 
             <DialogContent>
                 {remove.isError && !unauthenticated && (
@@ -85,7 +93,7 @@ const DeleteOrderDialog = ({ order, onClose }: DeleteOrderDialogProps) => {
                     variant="contained"
                     onClick={() => remove.mutate(order._id)}
                     disabled={remove.isPending}
-                    startIcon={remove.isPending ? <CircularProgress size={16} color="inherit" /> : null}
+                    startIcon={remove.isPending ? <CircularProgress size={16} color="inherit" /> : <DeleteOutlinedIcon />}
                 >
                     {remove.isPending ? 'Deleting…' : 'Delete order'}
                 </Button>

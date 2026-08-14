@@ -13,6 +13,10 @@ import Divider from '@mui/material/Divider';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
+import IconButton from '@mui/material/IconButton';
+import AddIcon from '@mui/icons-material/Add';
+import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined';
+import SaveIcon from '@mui/icons-material/Save';
 
 import type { ApiErrorBody, ApiResponse, CreateOrderErrors, CreateOrderPayload, Order } from '../types';
 import { formatMoney } from '../utils/format';
@@ -345,21 +349,26 @@ const OrderForm = ({ order }: OrderFormProps) => {
                                             {formatMoney(Number.isFinite(lineTotal) ? lineTotal : null)}
                                         </Typography>
 
-                                        <Button
-                                            color="inherit"
+                                        <IconButton
+                                            color="default"
                                             onClick={() => removeLineItem(index)}
                                             disabled={form.lineItems.length === 1 || create.isPending}
                                             sx={{ justifySelf: { sm: 'end' }, mt: { sm: 1 } }}
                                             aria-label={`Remove line ${index + 1}`}
                                         >
-                                            Remove
-                                        </Button>
+                                            <DeleteOutlinedIcon />
+                                        </IconButton>
                                     </Box>
                                 );
                             })}
                         </Stack>
 
-                        <Button onClick={addLineItem} disabled={create.isPending} sx={{ mt: 1 }}>
+                        <Button
+                            onClick={addLineItem}
+                            disabled={create.isPending}
+                            startIcon={<AddIcon />}
+                            sx={{ mt: 1 }}
+                        >
                             Add line item
                         </Button>
 
@@ -395,7 +404,7 @@ const OrderForm = ({ order }: OrderFormProps) => {
                         variant="contained"
                         size="large"
                         disabled={create.isPending}
-                        startIcon={create.isPending ? <CircularProgress size={16} color="inherit" /> : null}
+                        startIcon={create.isPending ? <CircularProgress size={16} color="inherit" /> : order ? <SaveIcon /> : <AddIcon />}
                     >
                         {submitLabel({ isEditing: Boolean(order), isSubmitting: create.isPending })}
                     </Button>

@@ -13,6 +13,7 @@ import DialogTitle from '@mui/material/DialogTitle';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
+import PaymentsIcon from '@mui/icons-material/Payments';
 
 import type {
     ApiErrorBody,
@@ -233,7 +234,7 @@ const RecordPaymentDialog = ({ order, onClose }: RecordPaymentDialogProps) => {
                         type="submit"
                         variant="contained"
                         disabled={record.isPending}
-                        startIcon={record.isPending ? <CircularProgress size={16} color="inherit" /> : null}
+                        startIcon={record.isPending ? <CircularProgress size={16} color="inherit" /> : <PaymentsIcon />}
                     >
                         {record.isPending ? 'Recording…' : 'Record payment'}
                     </Button>
