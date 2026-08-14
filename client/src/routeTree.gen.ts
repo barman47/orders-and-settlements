@@ -14,6 +14,7 @@ import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as OrdersOrderIdRouteImport } from './routes/orders.$orderId'
 import { Route as OrdersNewRouteImport } from './routes/orders.new'
+import { Route as OrdersOrderIdEditRouteImport } from './routes/orders.$orderId.edit'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -40,34 +41,54 @@ const OrdersNewRoute = OrdersNewRouteImport.update({
   path: '/orders/new',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OrdersOrderIdEditRoute = OrdersOrderIdEditRouteImport.update({
+  id: '/edit',
+  path: '/edit',
+  getParentRoute: () => OrdersOrderIdRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
-  '/orders/$orderId': typeof OrdersOrderIdRoute
+  '/orders/$orderId': typeof OrdersOrderIdRouteWithChildren
   '/orders/new': typeof OrdersNewRoute
+  '/orders/$orderId/edit': typeof OrdersOrderIdEditRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
-  '/orders/$orderId': typeof OrdersOrderIdRoute
+  '/orders/$orderId': typeof OrdersOrderIdRouteWithChildren
   '/orders/new': typeof OrdersNewRoute
+  '/orders/$orderId/edit': typeof OrdersOrderIdEditRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
-  '/orders/$orderId': typeof OrdersOrderIdRoute
+  '/orders/$orderId': typeof OrdersOrderIdRouteWithChildren
   '/orders/new': typeof OrdersNewRoute
+  '/orders/$orderId/edit': typeof OrdersOrderIdEditRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/dashboard' | '/login' | '/orders/$orderId' | '/orders/new'
+  fullPaths:
+    | '/'
+    | '/dashboard'
+    | '/login'
+    | '/orders/$orderId'
+    | '/orders/new'
+    | '/orders/$orderId/edit'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/dashboard' | '/login' | '/orders/$orderId' | '/orders/new'
+  to:
+    | '/'
+    | '/dashboard'
+    | '/login'
+    | '/orders/$orderId'
+    | '/orders/new'
+    | '/orders/$orderId/edit'
   id:
     | '__root__'
     | '/'
@@ -75,13 +96,14 @@ export interface FileRouteTypes {
     | '/login'
     | '/orders/$orderId'
     | '/orders/new'
+    | '/orders/$orderId/edit'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   DashboardRoute: typeof DashboardRoute
   LoginRoute: typeof LoginRoute
-  OrdersOrderIdRoute: typeof OrdersOrderIdRoute
+  OrdersOrderIdRoute: typeof OrdersOrderIdRouteWithChildren
   OrdersNewRoute: typeof OrdersNewRoute
 }
 
@@ -122,14 +144,33 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrdersNewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/orders/$orderId/edit': {
+      id: '/orders/$orderId/edit'
+      path: '/edit'
+      fullPath: '/orders/$orderId/edit'
+      preLoaderRoute: typeof OrdersOrderIdEditRouteImport
+      parentRoute: typeof OrdersOrderIdRoute
+    }
   }
 }
+
+interface OrdersOrderIdRouteChildren {
+  OrdersOrderIdEditRoute: typeof OrdersOrderIdEditRoute
+}
+
+const OrdersOrderIdRouteChildren: OrdersOrderIdRouteChildren = {
+  OrdersOrderIdEditRoute: OrdersOrderIdEditRoute,
+}
+
+const OrdersOrderIdRouteWithChildren = OrdersOrderIdRoute._addFileChildren(
+  OrdersOrderIdRouteChildren,
+)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   DashboardRoute: DashboardRoute,
   LoginRoute: LoginRoute,
-  OrdersOrderIdRoute: OrdersOrderIdRoute,
+  OrdersOrderIdRoute: OrdersOrderIdRouteWithChildren,
   OrdersNewRoute: OrdersNewRoute,
 }
 export const routeTree = rootRouteImport

@@ -109,11 +109,7 @@ const OrderDetail = () => {
         );
     }
 
-    // The payment history is the source of truth for what has been paid; until
-    // it lands, fall back to what the status alone implies.
-    const summary = payments.data
-        ? summariseOrder({ ...order.data, amountPaid: totalPaid(payments.data) })
-        : summariseOrder(order.data);
+    const summary = payments.data ? summariseOrder({ ...order.data, amountPaid: totalPaid(payments.data) }) : summariseOrder(order.data);
 
     return (
         <Container maxWidth="md" sx={{ py: { xs: 3, sm: 5 } }}>
@@ -145,13 +141,23 @@ const OrderDetail = () => {
                     </Stack>
                 </Stack>
 
-                <Button
-                    variant="contained"
-                    onClick={() => setPaying(true)}
-                    disabled={order.data.status === OrderStatus.Paid}
-                >
-                    Record payment
-                </Button>
+                <Stack direction="row" spacing={1}>
+                    <Button
+                        onClick={() =>
+                            navigate({ to: '/orders/$orderId/edit', params: { orderId: order.data._id } })
+                        }
+                        disabled={order.data.status === OrderStatus.Paid}
+                    >
+                        Edit
+                    </Button>
+                    <Button
+                        variant="contained"
+                        onClick={() => setPaying(true)}
+                        disabled={order.data.status === OrderStatus.Paid}
+                    >
+                        Record payment
+                    </Button>
+                </Stack>
             </Box>
 
             <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 }, mb: 3 }}>

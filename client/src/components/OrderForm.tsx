@@ -37,6 +37,17 @@ const EMPTY_LINE_ITEM: LineItemInput = { description: '', quantity: '1', unitPri
 
 const EMPTY_FORM: OrderFormState = { customer: '', dueDate: '', lineItems: [EMPTY_LINE_ITEM] };
 
+const toFormState = (order: Order): OrderFormState => ({
+    customer: order.customer,
+    // A date input wants yyyy-mm-dd; the API sends a full ISO timestamp.
+    dueDate: order.dueDate.slice(0, 10),
+    lineItems: order.lineItems.map((lineItem) => ({
+        description: lineItem.description,
+        quantity: String(lineItem.quantity),
+        unitPrice: String(lineItem.unitPrice)
+    }))
+});
+
 const toPayload = (form: OrderFormState): CreateOrderPayload => ({
     customer: form.customer,
     dueDate: form.dueDate,
@@ -80,10 +91,15 @@ const toOrderFieldErrors = (cause: unknown): CreateOrderErrors => {
     return errors;
 };
 
-const OrderForm = () => {
+interface OrderFormProps {
+    /** Absent creates; present edits that order. */
+    order?: Order;
+}
+
+const OrderForm = ({ order }: OrderFormProps) => {
     const navigate = useNavigate();
     const queryClient = useQueryClient();
-    const [form, setForm] = useState<OrderFormState>(EMPTY_FORM);
+    const [form, setForm] = useState<OrderFormState>(() => (order ? toFormState(order) : EMPTY_FORM));
     const [errors, setErrors] = useState<CreateOrderErrors>({});
 
     const payload = useMemo(() => toPayload(form), [form]);
@@ -92,9 +108,13 @@ const OrderForm = () => {
     const create = useMutation({
         mutationFn: async (data: CreateOrderPayload): Promise<Order> => {
             try {
-                const { data: body } = await axios.post<ApiResponse<Order>>('/api/v1/orders', data, {
-                    withCredentials: true
-                });
+                // Same payload either way: the API recomputes the totals and
+                // rejects any server-owned field, so only these three travel.
+                const { data: body } = order
+                    ? await axios.patch<ApiResponse<Order>>(`/api/v1/orders/${order._id}`, data, {
+                          withCredentials: true
+                      })
+                    : await axios.post<ApiResponse<Order>>('/api/v1/orders', data, { withCredentials: true });
 
                 return body.data as Order;
             } catch (error) {
@@ -102,7 +122,10 @@ const OrderForm = () => {
                     const body = error.response.data as ApiResponse<Order> | undefined;
                     const { msg } = (body?.errors ?? {}) as ApiErrorBody;
 
-                    throw new Error(msg ?? 'Could not create the order. Please try again.', { cause: error });
+                    throw new Error(
+                        msg ?? `Could not ${order ? 'save' : 'create'} the order. Please try again.`,
+                        { cause: error }
+                    );
                 }
 
                 throw new Error('Unable to reach the server. Check your connection and try again.', { cause: error });
@@ -111,6 +134,14 @@ const OrderForm = () => {
         onSuccess: () => {
             // The dashboard list is now stale.
             void queryClient.invalidateQueries({ queryKey: ['orders'] });
+
+            if (order) {
+                void queryClient.invalidateQueries({ queryKey: ['order', order._id] });
+                navigate({ to: '/orders/$orderId', params: { orderId: order._id } });
+
+                return;
+            }
+
             navigate({ to: '/dashboard' });
         },
         onError: (error: Error) => {
@@ -192,7 +223,7 @@ const OrderForm = () => {
         <Container maxWidth="md" sx={{ py: { xs: 3, sm: 5 } }}>
             <Stack spacing={1} sx={{ mb: 3 }}>
                 <Typography variant="h1" component="h1">
-                    New order
+                    {order ? 'Edit order' : 'New order'}
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
                     Totals are worked out from the line items; the server recomputes them on save.
@@ -338,9 +369,19 @@ const OrderForm = () => {
                 </Card>
 
                 <Stack direction="row" spacing={2} sx={{ justifyContent: 'flex-end' }}>
-                    <Button component={RouterLink} to="/dashboard" color="inherit" disabled={create.isPending}>
-                        Cancel
-                    </Button>
+                    {order ? (
+                        <Button
+                            onClick={() => navigate({ to: '/orders/$orderId', params: { orderId: order._id } })}
+                            color="inherit"
+                            disabled={create.isPending}
+                        >
+                            Cancel
+                        </Button>
+                    ) : (
+                        <Button component={RouterLink} to="/dashboard" color="inherit" disabled={create.isPending}>
+                            Cancel
+                        </Button>
+                    )}
                     <Button
                         type="submit"
                         variant="contained"
@@ -348,7 +389,13 @@ const OrderForm = () => {
                         disabled={create.isPending}
                         startIcon={create.isPending ? <CircularProgress size={16} color="inherit" /> : null}
                     >
-                        {create.isPending ? 'Creating…' : 'Create order'}
+                        {create.isPending
+                            ? order
+                                ? 'Saving…'
+                                : 'Creating…'
+                            : order
+                              ? 'Save changes'
+                              : 'Create order'}
                     </Button>
                 </Stack>
             </Box>

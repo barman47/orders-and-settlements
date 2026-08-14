@@ -12,7 +12,20 @@ vi.mock('@tanstack/react-router', () => ({
 }));
 
 import OrderForm from '../../src/components/OrderForm';
+import { OrderStatus, type Order } from '../../src/types';
 import { renderWithProviders } from '../helpers/render';
+
+const buildOrder = (overrides: Partial<Order> = {}): Order => ({
+    _id: 'order-1',
+    customer: 'Acme Ltd',
+    dueDate: '2099-01-01T00:00:00.000Z',
+    lineItems: [{ _id: 'line-1', description: 'Widget', quantity: 2, unitPrice: 500 }],
+    status: OrderStatus.Pending,
+    subTotal: 1000,
+    total: 1000,
+    user: 'user-1',
+    ...overrides
+});
 
 const stubCreate = () =>
     vi.spyOn(axios, 'post').mockResolvedValue({
@@ -39,6 +52,102 @@ const fillOrder = async (user: ReturnType<typeof userEvent.setup>) => {
 
 const submit = (user: ReturnType<typeof userEvent.setup>) =>
     user.click(screen.getByRole('button', { name: 'Create order' }));
+
+describe('OrderForm editing an existing order', () => {
+    const patchStub = () =>
+        vi.spyOn(axios, 'patch').mockResolvedValue({
+            data: { success: true, data: buildOrder() },
+            status: 200
+        } as AxiosResponse);
+
+    beforeEach(() => {
+        navigate.mockClear();
+    });
+
+    it('sends a PATCH to that order, not a POST to the collection', async () => {
+        const patch = patchStub();
+        const post = vi.spyOn(axios, 'post');
+        const user = userEvent.setup();
+        renderWithProviders(<OrderForm order={buildOrder()} />);
+
+        await user.clear(screen.getByLabelText('Customer'));
+        await user.type(screen.getByLabelText('Customer'), 'Globex Inc');
+        await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+        await waitFor(() => expect(patch).toHaveBeenCalledTimes(1));
+        expect(post).not.toHaveBeenCalled();
+
+        const [url, payload] = patch.mock.calls[0];
+        expect(url).toBe('/api/v1/orders/order-1');
+        expect(payload).toEqual({
+            customer: 'Globex Inc',
+            dueDate: '2099-01-01',
+            lineItems: [{ description: 'Widget', quantity: 2, unitPrice: 500 }]
+        });
+        // Server-owned: the API rejects a payload carrying either.
+        expect(payload).not.toHaveProperty('status');
+        expect(payload).not.toHaveProperty('total');
+    });
+
+    it('returns to the order once saved', async () => {
+        patchStub();
+        const user = userEvent.setup();
+        renderWithProviders(<OrderForm order={buildOrder()} />);
+
+        await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+        await waitFor(() =>
+            expect(navigate).toHaveBeenCalledWith({ to: '/orders/$orderId', params: { orderId: 'order-1' } })
+        );
+    });
+
+    it('surfaces the API refusing to change a settled order', async () => {
+        vi.spyOn(axios, 'patch').mockRejectedValue(
+            new AxiosError('Request failed', 'ERR_BAD_REQUEST', undefined, undefined, {
+                data: { success: false, errors: { msg: 'Order already fully paid for' } },
+                status: 409
+            } as AxiosResponse)
+        );
+        const user = userEvent.setup();
+        renderWithProviders(<OrderForm order={buildOrder()} />);
+
+        await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+        expect(await screen.findByText('Order already fully paid for')).toBeInTheDocument();
+        expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('validates the edited values before sending them', async () => {
+        const patch = patchStub();
+        const user = userEvent.setup();
+        renderWithProviders(<OrderForm order={buildOrder()} />);
+
+        await user.clear(screen.getByLabelText('Customer'));
+        await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+        expect(await screen.findByText('Order customer is required')).toBeInTheDocument();
+        expect(patch).not.toHaveBeenCalled();
+    });
+
+    it('can add a line item to an existing order', async () => {
+        const patch = patchStub();
+        const user = userEvent.setup();
+        renderWithProviders(<OrderForm order={buildOrder()} />);
+
+        await user.click(screen.getByRole('button', { name: 'Add line item' }));
+        await user.type(screen.getAllByLabelText('Description')[1], 'Consulting');
+        await user.clear(screen.getAllByLabelText('Qty')[1]);
+        await user.type(screen.getAllByLabelText('Qty')[1], '3');
+        await user.type(screen.getAllByLabelText('Unit price')[1], '150');
+
+        expect(screen.getByText('Total $1,450.00')).toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+        await waitFor(() => expect(patch).toHaveBeenCalledTimes(1));
+        expect((patch.mock.calls[0][1] as { lineItems: unknown[] }).lineItems).toHaveLength(2);
+    });
+});
 
 describe('OrderForm', () => {
     beforeEach(() => {
