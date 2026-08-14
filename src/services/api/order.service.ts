@@ -51,8 +51,8 @@ class OrderService {
         return { status, dueDate: { $gte: now } };
     }
 
-    async deleteOrder(orderId: string, userId: string): Promise<boolean> {
-        const deletedOrder = await OrderModel.findOneAndDelete({ _id: orderId, user: userId });
+    async deleteOrder(orderId: string, userId: string, session?: ClientSession): Promise<boolean> {
+        const deletedOrder = await OrderModel.findOneAndDelete({ _id: orderId, user: userId }, { session });
         return deletedOrder ? true : false;
     }
 

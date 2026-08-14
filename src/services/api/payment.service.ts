@@ -63,6 +63,17 @@ class PaymentService {
         return orderTotal - totalPayment;
     }
 
+    /**
+     * A payment has no meaning without the order it pays for, so the two are
+     * removed together. Takes a session because the caller runs both in one
+     * transaction — half a deletion would leave payments pointing at nothing.
+     */
+    async deletePaymentsByOrder(orderId: string, session?: ClientSession): Promise<number> {
+        const { deletedCount } = await PaymentModel.deleteMany({ orderId }, { session });
+
+        return deletedCount ?? 0;
+    }
+
     async getPayments(orderId: string, session?: ClientSession): Promise<Payment[]> {
         return PaymentModel.find({ orderId }).session(session ?? null).lean();
     }

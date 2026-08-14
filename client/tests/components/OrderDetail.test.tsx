@@ -200,6 +200,28 @@ describe('OrderDetail', () => {
         });
     });
 
+    describe('deleting', () => {
+        it('asks before deleting anything', async () => {
+            const remove = vi.spyOn(axios, 'delete');
+            const user = userEvent.setup();
+            stubDetail(buildOrder());
+            renderWithProviders(<OrderDetail />);
+
+            await user.click(await screen.findByRole('button', { name: 'Delete' }));
+
+            expect(within(screen.getByRole('dialog')).getByText(/cannot be undone/i)).toBeInTheDocument();
+            expect(remove).not.toHaveBeenCalled();
+        });
+
+        it('offers it even on a settled order, unlike editing', async () => {
+            stubDetail(buildOrder({ status: OrderStatus.Paid }), [buildPayment({ amount: 1450 })]);
+            renderWithProviders(<OrderDetail />);
+
+            expect(await screen.findByRole('button', { name: 'Delete' })).toBeEnabled();
+            expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled();
+        });
+    });
+
     describe('when the order cannot be loaded', () => {
         it('reports a missing order with a way back', async () => {
             stubFailure(404, { success: false, errors: { msg: 'Order does not exist' } });

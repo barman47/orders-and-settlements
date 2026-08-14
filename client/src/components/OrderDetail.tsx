@@ -19,6 +19,7 @@ import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 
+import DeleteOrderDialog from './DeleteOrderDialog';
 import RecordPaymentDialog from './RecordPaymentDialog';
 import { OrderStatus, type ApiErrorBody, type ApiResponse, type Order } from '../types';
 import { fetchPayments, paymentsQueryKey, totalPaid } from '../utils/fetchPayments';
@@ -33,6 +34,7 @@ const OrderDetail = () => {
     const navigate = useNavigate();
     const { orderId } = useParams({ strict: false }) as { orderId?: string };
     const [paying, setPaying] = useState(false);
+    const [deleting, setDeleting] = useState(false);
 
     const order = useQuery({
         queryKey: orderQueryKey(orderId ?? ''),
@@ -149,6 +151,9 @@ const OrderDetail = () => {
                         disabled={order.data.status === OrderStatus.Paid}
                     >
                         Edit
+                    </Button>
+                    <Button color="error" onClick={() => setDeleting(true)}>
+                        Delete
                     </Button>
                     <Button
                         variant="contained"
@@ -289,6 +294,7 @@ const OrderDetail = () => {
             )}
 
             <RecordPaymentDialog order={paying ? order.data : null} onClose={() => setPaying(false)} />
+            <DeleteOrderDialog order={deleting ? order.data : null} onClose={() => setDeleting(false)} />
         </Container>
     );
 };

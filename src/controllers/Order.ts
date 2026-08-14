@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import mongoose from 'mongoose';
 
 import { CreateOrderPayload, OrderIdParams, OrderStatus, UpdateOrderPayload } from '@app/types';
 import { NotFoundError, ValidationError } from '@app/utils/AppError';
@@ -112,7 +113,25 @@ export class Order {
             throw new ValidationError('Invalid order id');
         }
 
-        const deleted = await orderService.deleteOrder(req.params.id, req.user!._id.toString());
+        const session = await mongoose.startSession();
+        let deleted: boolean;
+
+        try {
+            deleted = await session.withTransaction(async () => {
+                const removed = await orderService.deleteOrder(req.params.id, req.user!._id.toString(), session);
+
+                // Not theirs, or not there: nothing to cascade to.
+                if (!removed) {
+                    return false;
+                }
+
+                await paymentService.deletePaymentsByOrder(req.params.id, session);
+
+                return true;
+            });
+        } finally {
+            await session.endSession();
+        }
 
         if (!deleted) {
             throw new NotFoundError(`No order found with id ${req.params.id}`);

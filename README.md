@@ -108,7 +108,7 @@ requests must be sent with credentials.
 | `GET` | `/orders` | — | List the caller's orders; `?status=` filters |
 | `GET` | `/orders/:id` | — | One order |
 | `PATCH` | `/orders/:id` | `{ customer, dueDate, lineItems[] }` | Edit an order |
-| `DELETE` | `/orders/:id` | — | Delete an order |
+| `DELETE` | `/orders/:id` | — | Delete an order **and its payments** |
 | `POST` | `/payments` | `{ orderId, amount, date?, note? }` | Record a payment |
 | `GET` | `/payments/:orderId` | — | Payment history for one order |
 
@@ -226,6 +226,12 @@ This is why a replica set is a hard requirement rather than a nicety.
 The cheap `payment.amount > order.total` guard before the transaction is only a fast path; the
 authoritative check is the in-transaction one.
 
+Deleting an order uses a transaction for the same reason. A payment has no meaning without the
+order it pays for, so `DELETE /orders/:id` removes both — the order first, then its payments,
+in one session. If the second half fails the first is rolled back, rather than leaving payments
+pointing at an order that no longer exists. There is a test that forces exactly that failure and
+asserts both survive.
+
 ---
 
 ## Assumptions
@@ -252,6 +258,11 @@ authoritative check is the in-transaction one.
   satisfies the length rule and gets hashed and stored.
 - A payment must be at least `0.01` — a fraction of a penny is not a payment. Enforced by the
   validator and by a `min` on `PaymentSchema`, sharing `MINIMUM_PAYMENT_AMOUNT`.
+- Deleting an order destroys its payment history with it, and is allowed whatever the status —
+  including a settled order. That suits a tool where an order created in error should leave
+  nothing behind. Somewhere that treats a settled order as a financial record would want a soft
+  delete, or a refusal once any payment exists; the UI asks for confirmation and says plainly that
+  the payment history goes too.
 - Validation is deliberately duplicated rather than shared. Each client validator mirrors its
   server counterpart file-for-file (`src/utils/validation/**` ↔ `client/src/utils/validation/**`)
   so the two cannot disagree about a payload, at the cost of having to change both together. A
