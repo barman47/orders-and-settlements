@@ -25,25 +25,13 @@ import { OrderStatus, type ApiErrorBody, type ApiResponse, type Order } from '..
 import { fetchPayments, paymentsQueryKey, totalPaid } from '../utils/fetchPayments';
 import { formatDate, formatMoney } from '../utils/format';
 import { isUnauthenticated } from '../utils/isUnauthenticated';
+import { STATUS_COLOURS, STATUS_LABELS } from '../utils/orderStatus';
 import { summariseOrder } from '../utils/orderSummary';
 
 type StatusFilter = OrderStatus | 'all';
 
-const STATUS_LABELS: Record<OrderStatus, string> = {
-    [OrderStatus.Pending]: 'Pending',
-    [OrderStatus.PartiallyPaid]: 'Partially paid',
-    [OrderStatus.Paid]: 'Paid',
-    [OrderStatus.Overdue]: 'Overdue'
-};
-
-const STATUS_COLOURS: Record<OrderStatus, 'default' | 'info' | 'success' | 'error'> = {
-    [OrderStatus.Pending]: 'default',
-    [OrderStatus.PartiallyPaid]: 'info',
-    [OrderStatus.Paid]: 'success',
-    [OrderStatus.Overdue]: 'error'
-};
-
 const FILTERS: StatusFilter[] = ['all', OrderStatus.Pending, OrderStatus.PartiallyPaid, OrderStatus.Paid, OrderStatus.Overdue];
+
 
 const Dashboard = () => {
     const navigate = useNavigate();
@@ -213,7 +201,21 @@ const Dashboard = () => {
                         <TableBody>
                             {rows.map(({ order, summary }) => (
                                 <TableRow key={order._id} hover>
-                                    <TableCell>{order.customer}</TableCell>
+                                    <TableCell>
+                                        <RouterLink
+                                            to="/orders/$orderId"
+                                            params={{ orderId: order._id }}
+                                            style={{ textDecoration: 'none' }}
+                                        >
+                                            <Typography
+                                                component="span"
+                                                color="primary"
+                                                sx={{ textDecoration: 'underline', textUnderlineOffset: 2 }}
+                                            >
+                                                {order.customer}
+                                            </Typography>
+                                        </RouterLink>
+                                    </TableCell>
                                     <TableCell>
                                         <Chip
                                             size="small"
@@ -241,8 +243,7 @@ const Dashboard = () => {
                     </Table>
                 </TableContainer>
             )}
-
-
+            
             {/* Keyed by order so each one opens a fresh form: a stale amount
                 carried over from the last order would be easy to submit by
                 accident. */}

@@ -34,6 +34,4 @@ export type OrderTotals = Pick<Order, 'subTotal' | 'total'>;
 
 export type OrderIdParams = { id: string };
 
-/** Query string of GET /orders. */
 export type GetOrdersQuery = { status?: OrderStatus };
-

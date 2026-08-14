@@ -72,6 +72,8 @@ const RecordPaymentDialog = ({ order, onClose }: RecordPaymentDialogProps) => {
             // The order's own history is now stale too, and it is what the
             // dashboard derives the paid and due columns from.
             void queryClient.invalidateQueries({ queryKey: paymentsQueryKey(order!._id) });
+            // And the single order behind the detail page, whose status moved.
+            void queryClient.invalidateQueries({ queryKey: ['order', order!._id] });
             onClose();
         }
     });
