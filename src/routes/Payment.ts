@@ -14,6 +14,7 @@ class PaymentRoutes {
 
     public routes(): Router {
         this.router.post(`${PATH}`, AuthMiddleware.prototype.protect, asyncHandler(Payment.prototype.create));
+        this.router.get(`${PATH}/:orderId`, AuthMiddleware.prototype.protect, asyncHandler(Payment.prototype.get));
 
         return this.router;
     }

@@ -1,9 +1,9 @@
 import { Request, Response } from 'express';
 
-import { CreateOrderPayload, OrderIdParams, UpdateOrderPayload } from '@app/types';
+import { CreateOrderPayload, OrderIdParams, OrderStatus, UpdateOrderPayload } from '@app/types';
 import { NotFoundError, ValidationError } from '@app/utils/AppError';
 import { sendServerResponse } from '@app/utils/sendServerResponse';
-import { validateCreateOrder, validateOrderIdParam, validateUpdateOrder } from '@app/utils/validation/order';
+import { validateCreateOrder, validateGetOrdersQuery, validateOrderIdParam, validateUpdateOrder } from '@app/utils/validation/order';
 import { orderService } from '@app/services/api/order.service';
 
 export class Order {
@@ -47,7 +47,15 @@ export class Order {
     }
 
     public async getOrders(req: Request, res: Response): Promise<void> {
-        const orders = await orderService.getOrders(req.user!._id.toString());
+        const { errors, isValid } = validateGetOrdersQuery(req.query as Record<string, unknown>);
+
+        if (!isValid) {
+            throw new ValidationError('Invalid order filters', { errors: { ...errors } });
+        }
+
+        const orders = await orderService.getOrders(req.user!._id.toString(), {
+            status: (req.query.status as OrderStatus) || undefined
+        });
 
         sendServerResponse(res, {
             statusCode: 200,

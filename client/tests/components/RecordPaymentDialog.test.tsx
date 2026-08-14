@@ -27,6 +27,12 @@ const buildOrder = (overrides: Partial<Order> = {}): Order => ({
     ...overrides
 });
 
+const stubHistory = (payments: unknown[]) =>
+    vi.spyOn(axios, 'get').mockResolvedValue({
+        data: { success: true, data: payments, count: payments.length },
+        status: 200
+    } as AxiosResponse);
+
 const stubPayment = () =>
     vi.spyOn(axios, 'post').mockResolvedValue({
         data: { success: true, data: { payment: { _id: 'payment-1' }, order: buildOrder() } },
@@ -62,12 +68,38 @@ describe('RecordPaymentDialog', () => {
         expect(screen.getByText('Order total $1,000.00 · Amount due $1,000.00')).toBeInTheDocument();
     });
 
-    it('shows a dash for an amount due the API does not expose', () => {
-        renderWithProviders(
-            <RecordPaymentDialog order={buildOrder({ status: OrderStatus.PartiallyPaid })} onClose={vi.fn()} />
-        );
+    describe('payment history', () => {
+        it('lists what has already been paid, with dates and notes', async () => {
+            stubHistory([
+                { _id: 'p1', amount: 400, date: '2026-08-01T00:00:00.000Z', status: 'paid', orderId: 'order-1', note: 'Bank transfer' }
+            ]);
+            renderWithProviders(
+                <RecordPaymentDialog order={buildOrder({ status: OrderStatus.PartiallyPaid })} onClose={vi.fn()} />
+            );
 
-        expect(screen.getByText('Order total $1,000.00 · Amount due —')).toBeInTheDocument();
+            expect(await screen.findByText('Payments so far')).toBeInTheDocument();
+            expect(screen.getByText('1 Aug 2026 · Bank transfer')).toBeInTheDocument();
+            expect(screen.getByText('$400.00')).toBeInTheDocument();
+        });
+
+        it('works out the real amount due from the history', async () => {
+            stubHistory([
+                { _id: 'p1', amount: 400, date: '2026-08-01T00:00:00.000Z', status: 'paid', orderId: 'order-1' }
+            ]);
+            renderWithProviders(
+                <RecordPaymentDialog order={buildOrder({ status: OrderStatus.PartiallyPaid })} onClose={vi.fn()} />
+            );
+
+            expect(await screen.findByText('Order total $1,000.00 · Amount due $600.00')).toBeInTheDocument();
+        });
+
+        it('says nothing about history when there is none', async () => {
+            stubHistory([]);
+            renderWithProviders(<RecordPaymentDialog order={buildOrder()} onClose={vi.fn()} />);
+
+            await screen.findByLabelText('Amount');
+            expect(screen.queryByText('Payments so far')).not.toBeInTheDocument();
+        });
     });
 
     it('requires an amount before sending anything', async () => {

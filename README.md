@@ -30,7 +30,6 @@ not depend on a developer's local `.env`.
 
 ### Assumptions
 - lineItems is a sub-schema because line items will most likely always be tied to their orders.
-- Order due date cannot be set to a date that is in the past
 - Payment dates cannot be recorded for future dates. "Future" is measured against the end of the
   current **UTC day**, not the current instant — see `src/utils/isFutureDate.ts`, mirrored in
   `client/src/utils/isFutureDate.ts`.

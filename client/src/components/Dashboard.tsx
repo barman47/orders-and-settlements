@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { Link as RouterLink, useNavigate } from '@tanstack/react-router';
+import { useQueries, useQuery } from '@tanstack/react-query';
+import { Link as RouterLink, useNavigate, useSearch } from '@tanstack/react-router';
 import axios from 'axios';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -22,6 +22,7 @@ import Typography from '@mui/material/Typography';
 
 import RecordPaymentDialog from './RecordPaymentDialog';
 import { OrderStatus, type ApiErrorBody, type ApiResponse, type Order } from '../types';
+import { fetchPayments, paymentsQueryKey, totalPaid } from '../utils/fetchPayments';
 import { formatDate, formatMoney } from '../utils/format';
 import { isUnauthenticated } from '../utils/isUnauthenticated';
 import { summariseOrder } from '../utils/orderSummary';
@@ -46,16 +47,20 @@ const FILTERS: StatusFilter[] = ['all', OrderStatus.Pending, OrderStatus.Partial
 
 const Dashboard = () => {
     const navigate = useNavigate();
-    const [filter, setFilter] = useState<StatusFilter>('all');
+    const { status: filterFromUrl } = useSearch({ strict: false }) as { status?: OrderStatus };
+    const filter: StatusFilter = filterFromUrl ?? 'all';
     const [payingOrder, setPayingOrder] = useState<Order | null>(null);
 
     const orders = useQuery({
-        queryKey: ['orders'],
+        queryKey: ['orders', filter],
         retry: false,
         queryFn: async (): Promise<Order[]> => {
             try {
                 // The access token is an httpOnly cookie, so the request has to carry it.
-                const { data } = await axios.get<ApiResponse<Order[]>>('/api/v1/orders', { withCredentials: true });
+                const { data } = await axios.get<ApiResponse<Order[]>>('/api/v1/orders', {
+                    withCredentials: true,
+                    params: filter === 'all' ? undefined : { status: filter }
+                });
 
                 return data.data ?? [];
             } catch (error) {
@@ -79,13 +84,36 @@ const Dashboard = () => {
         }
     }, [unauthenticated, navigate]);
 
-    const rows = useMemo(() => {
-        const summarised = (orders.data ?? []).map((order) => ({ order, summary: summariseOrder(order) }));
+    // One request per order: the API exposes payments only per order, with no
+    // aggregate on the list endpoint. Fine at this size; an `amountPaid` on
+    // GET /orders would collapse it back to a single round trip.
+    const paymentQueries = useQueries({
+        queries: (orders.data ?? []).map((order) => ({
+            queryKey: paymentsQueryKey(order._id),
+            queryFn: () => fetchPayments(order._id),
+            retry: false
+        }))
+    });
 
-        return summarised
-            .filter(({ summary }) => filter === 'all' || summary.status === filter)
-            .sort((a, b) => new Date(a.order.dueDate).getTime() - new Date(b.order.dueDate).getTime());
-    }, [orders.data, filter]);
+    const rows = useMemo(() => {
+        const summarised = (orders.data ?? []).map((order, index) => {
+            const payments = paymentQueries[index]?.data;
+            // Until the payments land, fall back to what the status alone
+            // implies rather than flashing a wrong number.
+            const amountPaid = payments ? totalPaid(payments) : undefined;
+
+            return {
+                order,
+                summary: summariseOrder(amountPaid === undefined ? order : { ...order, amountPaid })
+            };
+        });
+
+        // No client-side filtering: the server already applied it, and filtering
+        // again would only be able to hide rows if the two ever disagreed.
+        return summarised.sort(
+            (a, b) => new Date(a.order.dueDate).getTime() - new Date(b.order.dueDate).getTime()
+        );
+    }, [orders.data, paymentQueries]);
 
     return (
         <Container maxWidth="lg" sx={{ py: { xs: 3, sm: 5 } }}>
@@ -117,7 +145,13 @@ const Dashboard = () => {
                 exclusive
                 size="small"
                 value={filter}
-                onChange={(_event, next: StatusFilter | null) => next && setFilter(next)}
+                onChange={(_event, next: StatusFilter | null) =>
+                    next &&
+                    navigate({
+                        to: '/dashboard',
+                        search: next === 'all' ? {} : { status: next }
+                    })
+                }
                 aria-label="Filter orders by status"
                 sx={{ mb: 3, flexWrap: 'wrap' }}
             >
@@ -149,12 +183,12 @@ const Dashboard = () => {
 
             {orders.isSuccess && rows.length === 0 && (
                 <Paper variant="outlined" sx={{ p: 6, textAlign: 'center' }}>
-                    <Typography color="text.secondary" sx={{ mb: orders.data.length === 0 ? 2 : 0 }}>
-                        {orders.data.length === 0
+                    <Typography color="text.secondary" sx={{ mb: filter === 'all' ? 2 : 0 }}>
+                        {filter === 'all'
                             ? 'No orders yet. Create one to start tracking payments.'
                             : 'No orders match this filter.'}
                     </Typography>
-                    {orders.data.length === 0 && (
+                    {filter === 'all' && (
                         <Button component={RouterLink} to="/orders/new" variant="contained">
                             Create an order
                         </Button>
@@ -208,14 +242,6 @@ const Dashboard = () => {
                 </TableContainer>
             )}
 
-            {orders.isSuccess && rows.some(({ summary }) => summary.amountPaid === null) && (
-                <Box sx={{ mt: 2 }}>
-                    <Typography variant="caption" color="text.secondary">
-                        Paid and due show — where the amount cannot be known: no orders endpoint returns payment
-                        totals, so a part-paid order&apos;s balance is not derivable from the API.
-                    </Typography>
-                </Box>
-            )}
 
             {/* Keyed by order so each one opens a fresh form: a stale amount
                 carried over from the last order would be easy to submit by

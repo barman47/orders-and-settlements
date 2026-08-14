@@ -1,5 +1,5 @@
 import { useEffect, useState, type ChangeEvent, type SubmitEvent } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import axios from 'axios';
 import Alert from '@mui/material/Alert';
@@ -22,7 +22,8 @@ import type {
     CreatePaymentResult,
     Order
 } from '../types';
-import { formatMoney } from '../utils/format';
+import { fetchPayments, paymentsQueryKey, totalPaid } from '../utils/fetchPayments';
+import { formatDate, formatMoney } from '../utils/format';
 import { today } from '../utils/isFutureDate';
 import { isUnauthenticated } from '../utils/isUnauthenticated';
 import { summariseOrder } from '../utils/orderSummary';
@@ -68,8 +69,18 @@ const RecordPaymentDialog = ({ order, onClose }: RecordPaymentDialogProps) => {
         },
         onSuccess: () => {
             void queryClient.invalidateQueries({ queryKey: ['orders'] });
+            // The order's own history is now stale too, and it is what the
+            // dashboard derives the paid and due columns from.
+            void queryClient.invalidateQueries({ queryKey: paymentsQueryKey(order!._id) });
             onClose();
         }
+    });
+
+    const history = useQuery({
+        queryKey: paymentsQueryKey(order?._id ?? ''),
+        queryFn: () => fetchPayments(order!._id),
+        enabled: Boolean(order),
+        retry: false
     });
 
     const unauthenticated = isUnauthenticated(record.error);
@@ -84,7 +95,11 @@ const RecordPaymentDialog = ({ order, onClose }: RecordPaymentDialogProps) => {
         return null;
     }
 
-    const summary = summariseOrder(order);
+    // Prefer the real figure from the payment history; fall back to what the
+    // status alone implies while it is still loading.
+    const summary = history.data
+        ? summariseOrder({ ...order, amountPaid: totalPaid(history.data) })
+        : summariseOrder(order);
 
     const handleAmountChange = (event: ChangeEvent<HTMLInputElement>) => {
         setAmount(event.target.value);
@@ -131,6 +146,29 @@ const RecordPaymentDialog = ({ order, onClose }: RecordPaymentDialogProps) => {
                             Order total {formatMoney(order.total)} · Amount due {formatMoney(summary.amountDue)}
                         </Typography>
                     </Stack>
+
+                    {history.data && history.data.length > 0 && (
+                        <Box sx={{ mb: 2 }}>
+                            <Typography variant="subtitle2" sx={{ mb: 1 }}>
+                                Payments so far
+                            </Typography>
+                            <Stack spacing={0.5} component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
+                                {history.data.map((payment) => (
+                                    <Box
+                                        key={payment._id}
+                                        component="li"
+                                        sx={{ display: 'flex', justifyContent: 'space-between', gap: 2 }}
+                                    >
+                                        <Typography variant="body2" color="text.secondary">
+                                            {formatDate(payment.date)}
+                                            {payment.note ? ` · ${payment.note}` : ''}
+                                        </Typography>
+                                        <Typography variant="body2">{formatMoney(payment.amount)}</Typography>
+                                    </Box>
+                                ))}
+                            </Stack>
+                        </Box>
+                    )}
 
                     {record.isError && !unauthenticated && (
                         <Alert severity="error" sx={{ mb: 2 }}>

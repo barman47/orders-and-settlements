@@ -1,7 +1,7 @@
-import { ClientSession } from 'mongoose';
+import { ClientSession, QueryFilter } from 'mongoose';
 
 import OrderModel from '@app/models/Order';
-import { CreateOrderPayload, LineItem, Order, OrderDocument, OrderStatus, OrderTotals, UpdateOrderPayload } from '@app/types';
+import { CreateOrderPayload, GetOrdersQuery, LineItem, Order, OrderDocument, OrderStatus, OrderTotals, UpdateOrderPayload } from '@app/types';
 import { ConflictError } from '@app/utils/AppError';
 
 class OrderService {
@@ -13,8 +13,41 @@ class OrderService {
         return await OrderModel.findOne({ _id:  orderId, user: userId }).lean();
     }
 
-    async getOrders(userId: string): Promise<Order[]> {
-        return OrderModel.find({ user: userId }).lean();
+    async getOrders(userId: string, filters: GetOrdersQuery = {}): Promise<Order[]> {
+        return OrderModel.find({ user: userId, ...this.statusFilter(filters.status) }).lean();
+    }
+
+    /**
+     * Matches the status a client *displays*, which is not always the one
+     * stored. `status` is only recomputed when a payment is recorded, so an
+     * order with no payments stays `pending` however late it gets — while the
+     * dashboard shows it as overdue. Filtering on the stored value alone would
+     * return nothing for "overdue" and wrongly include lapsed orders in
+     * "pending", so the due date is part of every clause below.
+     */
+    private statusFilter(status?: OrderStatus, now: Date = new Date()): QueryFilter<OrderDocument> {
+        if (!status) {
+            return {};
+        }
+
+        // Settled is settled; a due date that has passed does not change it.
+        if (status === OrderStatus.Paid) {
+            return { status: OrderStatus.Paid };
+        }
+
+        if (status === OrderStatus.Overdue) {
+            return {
+                $or: [
+                    { status: { $ne: OrderStatus.Paid }, dueDate: { $lt: now } },
+                    // Stored overdue but no longer lapsed, which a later edit to
+                    // the due date can produce. Displayed as overdue, so listed.
+                    { status: OrderStatus.Overdue, dueDate: { $gte: now } }
+                ]
+            };
+        }
+
+        // pending and partially_paid, only while the due date still stands.
+        return { status, dueDate: { $gte: now } };
     }
 
     async deleteOrder(orderId: string, userId: string): Promise<boolean> {

@@ -4,15 +4,17 @@ import userEvent from '@testing-library/user-event';
 import axios, { AxiosError, type AxiosResponse } from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { navigate } = vi.hoisted(() => ({ navigate: vi.fn() }));
+const { navigate, search } = vi.hoisted(() => ({ navigate: vi.fn(), search: { current: {} as Record<string, unknown> } }));
 
 vi.mock('@tanstack/react-router', () => ({
     useNavigate: () => navigate,
+    // Stands in for the URL: the dashboard reads its filter from here.
+    useSearch: () => search.current,
     Link: ({ to, children }: { to: string; children?: ReactNode }) => <a href={to}>{children}</a>
 }));
 
 import Dashboard from '../../src/components/Dashboard';
-import { OrderStatus, type Order } from '../../src/types';
+import { OrderStatus, type Order, type Payment } from '../../src/types';
 import { renderWithProviders } from '../helpers/render';
 
 const buildOrder = (overrides: Partial<Order> = {}): Order => ({
@@ -28,11 +30,36 @@ const buildOrder = (overrides: Partial<Order> = {}): Order => ({
     ...overrides
 });
 
-const stubOrders = (orders: Order[]) =>
-    vi.spyOn(axios, 'get').mockResolvedValue({
-        data: { success: true, data: orders, count: orders.length },
-        status: 200
-    } as AxiosResponse);
+/**
+ * The dashboard reads two endpoints now: the order list, then the payments of
+ * each order. Routing by URL keeps one stub honest about both.
+ */
+const stubOrders = (orders: Order[], paymentsByOrderId: Record<string, Payment[]> = {}) =>
+    vi.spyOn(axios, 'get').mockImplementation((url: string) => {
+        if (url.startsWith('/api/v1/payments/')) {
+            const orderId = url.replace('/api/v1/payments/', '');
+            const payments = paymentsByOrderId[orderId] ?? [];
+
+            return Promise.resolve({
+                data: { success: true, data: payments, count: payments.length },
+                status: 200
+            } as AxiosResponse);
+        }
+
+        return Promise.resolve({
+            data: { success: true, data: orders, count: orders.length },
+            status: 200
+        } as AxiosResponse);
+    });
+
+const buildPayment = (overrides: Partial<Payment> = {}): Payment => ({
+    _id: 'payment-1',
+    amount: 400,
+    date: '2026-08-01T00:00:00.000Z',
+    status: 'paid',
+    orderId: 'order-1',
+    ...overrides
+});
 
 const stubOrdersFailure = (status: number, body: unknown) =>
     vi.spyOn(axios, 'get').mockRejectedValue(
@@ -51,6 +78,7 @@ const rowFor = async (customer: string) => {
 describe('Dashboard', () => {
     beforeEach(() => {
         navigate.mockClear();
+        search.current = {};
     });
 
     it('requests the orders with the session cookie attached', async () => {
@@ -76,13 +104,13 @@ describe('Dashboard', () => {
     });
 
     it('settles a paid order to nothing outstanding', async () => {
-        stubOrders([buildOrder({ status: OrderStatus.Paid })]);
+        stubOrders([buildOrder({ status: OrderStatus.Paid })], {
+            'order-1': [buildPayment({ amount: 1000 })]
+        });
         renderWithProviders(<Dashboard />);
 
-        const cells = await rowFor('Acme Ltd');
-
-        expect(cells[4]).toHaveTextContent('$1,000.00');
-        expect(cells[5]).toHaveTextContent('$0.00');
+        await waitFor(async () => expect((await rowFor('Acme Ltd'))[4]).toHaveTextContent('$1,000.00'));
+        expect((await rowFor('Acme Ltd'))[5]).toHaveTextContent('$0.00');
     });
 
     it('marks a lapsed order overdue even though the API still calls it pending', async () => {
@@ -94,31 +122,110 @@ describe('Dashboard', () => {
         expect(cells[1]).toHaveTextContent('Overdue');
     });
 
-    it('shows a dash, not a guess, where the API exposes no payment total', async () => {
-        stubOrders([buildOrder({ status: OrderStatus.PartiallyPaid })]);
+    it('shows the real amount paid and due for a part-paid order', async () => {
+        stubOrders([buildOrder({ status: OrderStatus.PartiallyPaid })], {
+            'order-1': [buildPayment({ amount: 400 })]
+        });
         renderWithProviders(<Dashboard />);
 
-        const cells = await rowFor('Acme Ltd');
-
-        expect(cells[4]).toHaveTextContent('—');
-        expect(cells[5]).toHaveTextContent('—');
-        expect(await screen.findByText(/no orders endpoint returns payment totals/i)).toBeInTheDocument();
+        await waitFor(async () => expect((await rowFor('Acme Ltd'))[4]).toHaveTextContent('$400.00'));
+        expect((await rowFor('Acme Ltd'))[5]).toHaveTextContent('$600.00');
     });
 
-    it('filters the table by status', async () => {
-        const user = userEvent.setup();
-        stubOrders([
-            buildOrder({ _id: '1', customer: 'Acme Ltd', status: OrderStatus.Pending }),
-            buildOrder({ _id: '2', customer: 'Globex Inc', status: OrderStatus.Paid })
+    it('adds up several payments against one order', async () => {
+        stubOrders([buildOrder({ status: OrderStatus.PartiallyPaid })], {
+            'order-1': [
+                buildPayment({ _id: 'p1', amount: 400 }),
+                buildPayment({ _id: 'p2', amount: 250 })
+            ]
+        });
+        renderWithProviders(<Dashboard />);
+
+        await waitFor(async () => expect((await rowFor('Acme Ltd'))[4]).toHaveTextContent('$650.00'));
+        expect((await rowFor('Acme Ltd'))[5]).toHaveTextContent('$350.00');
+    });
+
+    it('asks for the payments of each order it lists', async () => {
+        const get = stubOrders([
+            buildOrder({ _id: 'order-1', customer: 'Acme Ltd' }),
+            buildOrder({ _id: 'order-2', customer: 'Globex Inc' })
         ]);
         renderWithProviders(<Dashboard />);
 
-        expect(await screen.findByRole('cell', { name: 'Acme Ltd' })).toBeInTheDocument();
+        await waitFor(() => {
+            expect(get).toHaveBeenCalledWith('/api/v1/payments/order-1', { withCredentials: true });
+            expect(get).toHaveBeenCalledWith('/api/v1/payments/order-2', { withCredentials: true });
+        });
+    });
 
-        await user.click(screen.getByRole('button', { name: 'Paid' }));
+    describe('the status filter', () => {
+        it('puts the chosen status in the URL rather than in local state', async () => {
+            const user = userEvent.setup();
+            stubOrders([buildOrder()]);
+            renderWithProviders(<Dashboard />);
 
-        await waitFor(() => expect(screen.queryByRole('cell', { name: 'Acme Ltd' })).not.toBeInTheDocument());
-        expect(screen.getByRole('cell', { name: 'Globex Inc' })).toBeInTheDocument();
+            await screen.findByRole('cell', { name: 'Acme Ltd' });
+            await user.click(screen.getByRole('button', { name: 'Paid' }));
+
+            expect(navigate).toHaveBeenCalledWith({ to: '/dashboard', search: { status: 'paid' } });
+        });
+
+        it('clears the status from the URL when All is chosen', async () => {
+            const user = userEvent.setup();
+            search.current = { status: OrderStatus.Paid };
+            stubOrders([buildOrder({ status: OrderStatus.Paid })], { 'order-1': [buildPayment({ amount: 1000 })] });
+            renderWithProviders(<Dashboard />);
+
+            await screen.findByRole('cell', { name: 'Acme Ltd' });
+            await user.click(screen.getByRole('button', { name: 'All' }));
+
+            expect(navigate).toHaveBeenCalledWith({ to: '/dashboard', search: {} });
+        });
+
+        it('asks the server for the status in the URL rather than filtering locally', async () => {
+            search.current = { status: OrderStatus.Overdue };
+            const get = stubOrders([buildOrder()]);
+            renderWithProviders(<Dashboard />);
+
+            await waitFor(() =>
+                expect(get).toHaveBeenCalledWith('/api/v1/orders', {
+                    withCredentials: true,
+                    params: { status: 'overdue' }
+                })
+            );
+        });
+
+        it('sends no status at all when showing everything', async () => {
+            const get = stubOrders([buildOrder()]);
+            renderWithProviders(<Dashboard />);
+
+            await waitFor(() =>
+                expect(get).toHaveBeenCalledWith('/api/v1/orders', {
+                    withCredentials: true,
+                    params: undefined
+                })
+            );
+        });
+
+        it('shows the URL filter as the selected button on first render', async () => {
+            search.current = { status: OrderStatus.Overdue };
+            stubOrders([]);
+            renderWithProviders(<Dashboard />);
+
+            await waitFor(() =>
+                expect(screen.getByRole('button', { name: 'Overdue' })).toHaveAttribute('aria-pressed', 'true')
+            );
+        });
+
+        it('renders whatever the server returned, without filtering it again', async () => {
+            search.current = { status: OrderStatus.Overdue };
+            // Stored as pending; the server counts it as overdue because the due
+            // date has passed. Filtering again on the client would hide it.
+            stubOrders([buildOrder({ status: OrderStatus.Pending, dueDate: '2020-01-01T00:00:00.000Z' })]);
+            renderWithProviders(<Dashboard />);
+
+            expect(await screen.findByRole('cell', { name: 'Acme Ltd' })).toBeInTheDocument();
+        });
     });
 
     it('orders the soonest due date first', async () => {
@@ -142,14 +249,12 @@ describe('Dashboard', () => {
     });
 
     it('distinguishes an empty filter from an empty account', async () => {
-        const user = userEvent.setup();
-        stubOrders([buildOrder({ status: OrderStatus.Pending })]);
+        search.current = { status: OrderStatus.Paid };
+        stubOrders([]);
         renderWithProviders(<Dashboard />);
 
-        await screen.findByRole('cell', { name: 'Acme Ltd' });
-        await user.click(screen.getByRole('button', { name: 'Paid' }));
-
         expect(await screen.findByText(/no orders match this filter/i)).toBeInTheDocument();
+        expect(screen.queryByText(/no orders yet/i)).not.toBeInTheDocument();
     });
 
     it('sends an unauthenticated visitor to the login page', async () => {
