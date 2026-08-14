@@ -11,6 +11,7 @@
     "server": "nodemon -r tsconfig-paths/register src/app.ts",
     "build": "tsc --project tsconfig.json && tsc-alias -p tsconfig.json",
     "start": "node ./build/src/app.js",
+    "seed": "ts-node -r tsconfig-paths/register src/scripts/seed.ts",
     "test": "jest --runInBand",
     "test:watch": "jest --watch",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tests/tsconfig.json"

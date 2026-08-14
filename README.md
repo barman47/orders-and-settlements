@@ -68,6 +68,35 @@ docker compose up --build                                     # app on http://lo
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up   # same, with hot reload
 ```
 
+## Seeding
+
+```bash
+npm run seed
+```
+
+Fills the database pointed at by `MONGO_URI` with one account — **test@example.com / Password123** —
+and 320 orders across every status, with 360-odd payments against them:
+
+| Orders | Shape |
+| --- | --- |
+| 80 | Pending, due in the next few months, nothing paid |
+| 70 | Partially paid, still within their due date |
+| 90 | Paid in full — the instalments sum to exactly the total |
+| 50 | Overdue: past their due date with part of the balance paid |
+| 30 | Past their due date with nothing paid — stored `pending`, displayed overdue |
+
+That last group is deliberate: it is the case the status filter has to special-case, so it is worth
+having in the data. Statuses are written by `orderService.updateOrderStatus`, the same function the
+API uses, so seeded data cannot disagree with the rules the app enforces. `createdAt` is spread over
+the past year to give the CSV export a range to filter on, and no payment is dated before its order
+or in the future.
+
+320 is past `MAX_ORDERS_LIMIT`, so the paging has something to page. The data is drawn from a fixed
+seed, so every run produces the same set.
+
+Re-running replaces that account's orders and payments rather than adding a second set; nothing
+belonging to any other user is touched, and the script refuses to run when `NODE_ENV=production`.
+
 ## Testing
 
 ```bash
