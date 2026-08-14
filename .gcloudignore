@@ -1,0 +1,13 @@
+# `gcloud run deploy --source .` uploads this directory to Cloud Build. Without
+# this file it would follow .gitignore, which excludes nothing useful here but
+# also would not exclude .git.
+.git
+.gitignore
+node_modules
+build
+client/node_modules
+client/dist
+tests
+.env
+client/.env
+*.log

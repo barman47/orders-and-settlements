@@ -1,10 +1,12 @@
 node_modules
 build
-client
+client/node_modules
+client/dist
 tests
 jest.config.ts
 .git
 .gitignore
-# Secrets reach the container through compose at runtime, never baked into a layer.
+# Secrets reach the container through the runtime environment, never a layer.
 .env
+client/.env
 *.log

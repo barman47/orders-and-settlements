@@ -34,7 +34,7 @@ Create `.env` in the project root:
 | `PORT` | `4000` | API port |
 | `NODE_ENV` | `development` | `production` makes the auth cookie `Secure; SameSite=None`, which needs HTTPS |
 | `MONGO_URI` | `mongodb://localhost:27018/orders-and-settlements?replicaSet=rs0` | Must point at a replica set |
-| `CLIENT_URL` | `http://localhost:3000` | Origin allowed by CORS |
+| `CLIENT_URL` | `http://localhost:3000` | Origin allowed by CORS. Only needed when the client is served from a different origin than the API — leave it unset for the single-container deployment |
 | `ALLOWED_ORIGINS` | `http://localhost:3000` | |
 | `JWT_SECRET` | _(random string)_ | |
 | `JWT_EXPIRE` | `900000` | **Milliseconds**, passed straight to the cookie `maxAge`. Short by design — see Sessions |
@@ -67,6 +67,61 @@ Whole stack in Docker instead:
 docker compose up --build                                     # app on http://localhost:8080
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up   # same, with hot reload
 ```
+
+## Deployment (Google Cloud Run)
+
+Client and API deploy as **one container on one origin**. Express serves the built client and
+answers `/api/v1` itself (`AppServer.clientMiddleware`), which is why the client's API calls are
+relative and need no per-environment base URL — and why the access token stays a first-party
+cookie, with no CORS and no third-party-cookie blocking to work around.
+
+The `Dockerfile` builds both halves and ships neither toolchain: one stage compiles the API with
+`tsc`, another runs `vite build`, and the runtime stage copies `build/` and `client/dist` onto a
+`node:22-alpine` image with production dependencies only.
+
+Run the production shape locally first — same server, same static files, no container:
+
+```bash
+npm run build:all && npm start        # http://localhost:4000 serves the client and the API
+```
+
+### Deploying
+
+```bash
+gcloud run deploy orders-and-settlements \
+  --source . \
+  --region europe-west2 \
+  --allow-unauthenticated \
+  --set-env-vars NODE_ENV=production,JWT_EXPIRE=900000,REFRESH_TOKEN_EXPIRE=604800000 \
+  --set-secrets MONGO_URI=mongo-uri:latest,JWT_SECRET=jwt-secret:latest,REFRESH_TOKEN_SECRET=refresh-secret:latest
+```
+
+Secrets belong in Secret Manager rather than `--set-env-vars`:
+
+```bash
+printf '%s' 'mongodb+srv://…' | gcloud secrets create mongo-uri --data-file=-
+printf '%s' "$(openssl rand -hex 32)" | gcloud secrets create jwt-secret --data-file=-
+printf '%s' "$(openssl rand -hex 32)" | gcloud secrets create refresh-secret --data-file=-
+```
+
+Notes that matter on Cloud Run specifically:
+
+- **`PORT` is injected** (8080) and `src/config.ts` reads it. Do not set it yourself.
+- **`NODE_ENV=production` is required.** It is what makes the auth cookie `Secure; SameSite=None`;
+  without it the browser drops the cookie over HTTPS and every request looks unauthenticated.
+- **`CLIENT_URL` can be left unset.** There is no cross-origin request to allow, and CORS is
+  configured to send no allow-origin header at all when it is empty.
+- **`trust proxy` is on**, so `req.ip` and `req.protocol` reflect the caller rather than Google's
+  front end.
+- **Atlas must accept Cloud Run's egress.** Its outbound addresses are not fixed, so either allow
+  `0.0.0.0/0` in Atlas Network Access (the database still requires credentials) or attach a VPC
+  connector with Cloud NAT and allowlist that static IP. Atlas is a replica set already, which the
+  payment transactions require.
+- **Cold starts** hit the Mongo handshake as well as Node's boot. `--min-instances=1` avoids it if
+  the reviewer's first click should be quick.
+
+To give a reviewer something to look at, point `MONGO_URI` at the deployed database locally and run
+the seed below — it refuses to run with `NODE_ENV=production` set, which is deliberate.
 
 ## Seeding
 
@@ -135,7 +190,7 @@ requests must be sent with credentials.
 | `POST` | `/auth/refresh` | — | Trades a refresh token for a new access token |
 | `GET` | `/auth/me` | — | The signed-in user, or 401 |
 | `POST` | `/orders` | `{ customer, dueDate, lineItems[] }` | Create an order |
-| `GET` | `/orders` | — | List the caller's orders with their payments; `?status=` filters |
+| `GET` | `/orders` | — | List the caller's orders with their payments; `?status=` filters, `?page=&limit=` pages |
 | `GET` | `/orders/export` | — | Orders created in `?from=&to=`, each with its payments |
 | `GET` | `/orders/:id` | — | One order |
 | `PATCH` | `/orders/:id` | `{ customer, dueDate, lineItems[] }` | Edit an order |
@@ -166,6 +221,36 @@ So do failures, with field errors sitting beside the message under the same key:
 
 `errors.lineItems` is an array with one entry per line item, so a client can put each message on
 the row it belongs to.
+
+### Paging the order list
+
+`GET /orders` is paged. `page` defaults to 1 and `limit` to 20, and a `limit` above 100 is rejected
+rather than quietly clamped, so a caller is never silently given something other than what it asked
+for. A page past the end is an empty list, not an error.
+
+```json
+{
+  "success": true,
+  "data": [ ],
+  "count": 20,
+  "pagination": {
+    "total": 320,
+    "totalPages": 16,
+    "currentPage": 2,
+    "next": { "page": 3, "limit": 20 },
+    "previous": { "page": 1, "limit": 20 }
+  }
+}
+```
+
+`count` is the size of this page; `pagination.total` is the size of the whole matched set. `next`
+and `previous` are absent at the ends rather than null, so their presence is the answer to whether
+there is another page.
+
+The count comes from the same `$facet` as the page, so the two are computed over one matched set
+and cannot disagree — a filtered list reports the filtered total, not the account total. Ordering
+is server-side (`dueDate`, then `_id` to break ties): paging without a total order lets an order
+appear on two pages or none.
 
 ---
 
@@ -447,5 +532,9 @@ back to an in-memory SORT, and that the payments join reports `collectionScans: 
 ## Improvements
 - Use a global logger or logging system in `utils/logger.ts` instead of `console.*` logs
 - Make timestamps and dates timezone aware in order to be able to accurately filter or find cutomer data based on the timezone they are operating from
-- Paginate the order endpoints
+- Bound the two endpoints that still answer with a whole set: `GET /orders/export`, which returns
+  every order in the requested date range, and `GET /payments/:orderId`, which returns an order's
+  full history. Neither is a problem at this size — an export is meant to be the whole set, and an
+  order has a handful of payments — but both grow without a ceiling. Streaming the export and
+  paging the payment history would be the fix.
 - Add the remaining stretch goals: refunds, and an audit log of status changes

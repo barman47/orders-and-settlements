@@ -26,6 +26,18 @@ COPY src ./src
 # tsc, then tsc-alias to rewrite the @app/* paths in build/.
 RUN npm run build
 
+# The client, built in its own stage so that Vite, React and the whole frontend
+# toolchain stay out of the runtime image — only the static output ships.
+FROM node:22-alpine AS client
+
+WORKDIR /app/client
+
+COPY client/package.json client/package-lock.json ./
+RUN npm ci
+
+COPY client ./
+RUN npm run build
+
 FROM node:22-alpine AS runtime
 
 WORKDIR /app
@@ -37,7 +49,13 @@ RUN npm ci --omit=dev && npm cache clean --force
 
 COPY --from=build /app/build ./build
 
-EXPOSE 4000
+# Served by Express from the same origin as the API — see AppServer.clientMiddleware.
+# The path matches CLIENT_BUILD_DIR, which is resolved from the working directory.
+COPY --from=client /app/client/dist ./client/dist
+
+# Documentation only. Cloud Run injects PORT (8080 by default) and config.ts
+# reads it, so the container listens on whatever it is given.
+EXPOSE 8080
 
 USER node
 

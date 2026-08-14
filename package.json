@@ -10,6 +10,7 @@
     "client:lint": "npm run lint --prefix client",
     "server": "nodemon -r tsconfig-paths/register src/app.ts",
     "build": "tsc --project tsconfig.json && tsc-alias -p tsconfig.json",
+    "build:all": "npm run client:build && npm run build",
     "start": "node ./build/src/app.js",
     "seed": "ts-node -r tsconfig-paths/register src/scripts/seed.ts",
     "test": "jest --runInBand",
