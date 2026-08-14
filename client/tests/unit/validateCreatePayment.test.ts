@@ -34,7 +34,7 @@ describe('validateCreatePayment', () => {
 
         it('rejects a negative amount', () => {
             expect(validateCreatePayment(buildPayload({ amount: -50 })).errors.amount).toBe(
-                '-50 is not a valid payment amount'
+                'Payment amount must be at least 0.01'
             );
         });
 
@@ -44,10 +44,15 @@ describe('validateCreatePayment', () => {
             );
         });
 
-        it('matches the API in accepting a fraction of a penny, which the brief does not', () => {
-            // The brief says amount >= 0.01; the API only rejects <= 0. The
-            // client mirrors the API so the two cannot disagree on a payload.
-            expect(validateCreatePayment(buildPayload({ amount: 0.001 })).isValid).toBe(true);
+        it('rejects a fraction of a penny', () => {
+            const { errors, isValid } = validateCreatePayment(buildPayload({ amount: 0.001 }));
+
+            expect(isValid).toBe(false);
+            expect(errors.amount).toBe('Payment amount must be at least 0.01');
+        });
+
+        it('accepts the smallest amount that can be recorded', () => {
+            expect(validateCreatePayment(buildPayload({ amount: 0.01 })).isValid).toBe(true);
         });
     });
 

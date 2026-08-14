@@ -3,6 +3,7 @@ import isEmpty from '@app/utils/isEmpty'
 import isValidDate from '@app/utils/isValidDate';
 import isFutureDate from '@app/utils/isFutureDate';
 import { CreatePaymentPayload, ErrorObject } from '@app/types';
+import { MINIMUM_PAYMENT_AMOUNT } from '@app/utils/constants';
 
 export const validateCreatePayment = (data: CreatePaymentPayload): ErrorObject<CreatePaymentPayload> => {
     const paymentData = { ...data };
@@ -17,8 +18,8 @@ export const validateCreatePayment = (data: CreatePaymentPayload): ErrorObject<C
 
     if (isNaN(paymentData.amount)) {
         errors.amount = 'Invalid payment amount' as unknown as number;
-    } else if (paymentData.amount <= 0) {
-        errors.amount = `${paymentData.amount} is not a valid payment amount` as unknown as number;
+    } else if (paymentData.amount < MINIMUM_PAYMENT_AMOUNT) {
+        errors.amount = `Payment amount must be at least ${MINIMUM_PAYMENT_AMOUNT}` as unknown as number;
     }
     if (paymentData.amount === 0) {
         errors.amount = 'Payment amount is required' as unknown as number;;

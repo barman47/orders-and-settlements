@@ -106,14 +106,20 @@ describe('validateRegisterUser', () => {
         it.each([
             ['a number', 123],
             ['a boolean', true],
-            ['an array', ['x']]
-        ])('reports %s as an invalid email rather than throwing', (_label, email) => {
+            ['an array', ['x']],
+            ['an object', {}]
+        ])('rejects %s as an email rather than coercing or throwing', (_label, email) => {
             expect(() => validate({ email })).not.toThrow();
-            expect(validate({ email }).errors.email).toBe('Invalid Email Address');
+            expect(validate({ email }).errors.email).toBe('Email address must be text');
         });
 
-        it('treats an object email as empty rather than throwing', () => {
-            expect(validate({ email: {} }).errors.email).toBe('Email Address is required');
+        // The whole point: `.toString()` used to let this satisfy the length
+        // rule and be hashed and stored as a password.
+        it('rejects a numeric password rather than coercing it', () => {
+            const { errors, isValid } = validate({ password: 12345678, confirmPassword: 12345678 });
+
+            expect(isValid).toBe(false);
+            expect(errors.password).toBe('Password must be text');
         });
     });
 

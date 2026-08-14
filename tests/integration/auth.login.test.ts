@@ -225,7 +225,7 @@ describe(`POST ${LOGIN_URL}`, () => {
             const response = await login(validLoginPayload({ email }));
 
             expect(response.status).toBe(400);
-            expect(response.body.errors.email).toBe('Invalid Email Address');
+            expect(response.body.errors.email).toBe('Email address must be text');
         });
 
         it('sets no cookie', async () => {

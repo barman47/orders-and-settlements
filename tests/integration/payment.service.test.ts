@@ -268,6 +268,6 @@ describe('paymentService.create', () => {
 
         await expect(
             paymentService.create(validCreatePaymentPayload(order._id.toString(), { amount: 0 }))
-        ).rejects.toThrow(/cannot be less than or equal to zero/);
+        ).rejects.toThrow(/Payment amount must be at least 0.01/);
     });
 });

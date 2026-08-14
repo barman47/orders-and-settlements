@@ -247,6 +247,11 @@ authoritative check is the in-transaction one.
   UTC day, and the approximation could be dropped.
 - Amounts are held as plain numbers and rendered as USD. Money in floating point is fine at this
   scale but wrong in principle; minor units stored as integers would be the production choice.
+- Credentials must be text. A non-string email or password is rejected outright rather than
+  coerced, so `{"password": 12345678}` is refused instead of being stringified into something that
+  satisfies the length rule and gets hashed and stored.
+- A payment must be at least `0.01` — a fraction of a penny is not a payment. Enforced by the
+  validator and by a `min` on `PaymentSchema`, sharing `MINIMUM_PAYMENT_AMOUNT`.
 - Validation is deliberately duplicated rather than shared. Each client validator mirrors its
   server counterpart file-for-file (`src/utils/validation/**` ↔ `client/src/utils/validation/**`)
   so the two cannot disagree about a payload, at the cost of having to change both together. A
@@ -257,11 +262,12 @@ authoritative check is the in-transaction one.
 - **The duplicate-email check is not atomic.** The `getUserByEmail` guard in the controller is
   check-then-act; two concurrent requests can both pass it, and the second `create` then fails on
   the unique index as an unhandled driver error (500) instead of a clean 400/409.
-- **A numeric password is accepted.** `.toString()` coercion means `{"password": 12345678}`
-  satisfies the 8-character rule and is hashed and stored. Harmless today, but the endpoint should
-  probably reject non-string credentials outright.
-- **The minimum payment amount is not enforced as specified.** The brief asks for `>= 0.01`; the
-  validator only rejects `<= 0`, so `0.001` is accepted.
+
+  It is left as it is deliberately: two people signing up with the same address in the same few
+  milliseconds is vanishingly rare, and the unique index still guarantees only one account is
+  created. The cost is the wrong status code in that moment, not wrong data. Catching the driver's
+  duplicate-key error (code `11000`) around `createUser` would translate it into the same 400 the
+  sequential path returns.
 
 ## Improvements
 - Use a global logger or logging system in `utils/logger.ts` instead of `console.*` logs

@@ -94,20 +94,20 @@ describe('validateUserLogin', () => {
             ['a boolean', true],
             ['an array', ['x']],
             ['a non-empty object', { a: 1 }]
-        ])('reports %s as an invalid email rather than throwing', (_label, email) => {
+        ])('rejects %s as an email rather than coercing or throwing', (_label, email) => {
             expect(() => validate({ email })).not.toThrow();
-            expect(validate({ email }).errors.email).toBe('Invalid Email Address');
+            expect(validate({ email }).errors.email).toBe('Email address must be text');
         });
 
         it('treats an object email as empty rather than throwing', () => {
-            expect(validate({ email: {} }).errors.email).toBe('Email Address is required');
+            expect(validate({ email: {} }).errors.email).toBe('Email address must be text');
         });
 
-        it('coerces a non-string password rather than throwing', () => {
+        it('rejects a non-string password rather than coercing it', () => {
             const { errors, isValid } = validate({ password: 12345678 });
 
-            expect(isValid).toBe(true);
-            expect(errors.password).toBeUndefined();
+            expect(isValid).toBe(false);
+            expect(errors.password).toBe('Password must be text');
         });
     });
 

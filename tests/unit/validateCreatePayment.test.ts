@@ -74,7 +74,7 @@ describe('validateCreatePayment', () => {
             const { errors, isValid } = validate({ amount: -25 });
 
             expect(isValid).toBe(false);
-            expect(errors.amount).toBe('-25 is not a valid payment amount');
+            expect(errors.amount).toBe('Payment amount must be at least 0.01');
         });
 
         it('rejects a non-numeric amount', () => {

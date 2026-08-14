@@ -28,7 +28,7 @@ describe('PaymentSchema', () => {
             ['a negative amount', -25]
         ])('rejects %s', async (_label, amount) => {
             await expect(aPayment({ amount }).save()).rejects.toThrow(
-                /cannot be less than or equal to zero/
+                /Payment amount must be at least 0.01/
             );
         });
 

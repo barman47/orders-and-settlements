@@ -122,6 +122,27 @@ describe(`POST ${PAYMENTS_URL}`, () => {
 
     });
 
+    describe('the smallest amount that can be recorded', () => {
+        it('accepts a payment of exactly 0.01', async () => {
+            const { response } = await makePayment({ overrides: { amount: 0.01 } });
+
+            expect(response.status).toBe(201);
+        });
+
+        it('responds 400 for a fraction of a penny', async () => {
+            const { response } = await makePayment({ overrides: { amount: 0.001 } });
+
+            expect(response.status).toBe(400);
+            expect(response.body.errors.amount).toBe('Payment amount must be at least 0.01');
+        });
+
+        it('persists nothing when the amount is too small', async () => {
+            await makePayment({ overrides: { amount: 0.001 } });
+
+            expect(await PaymentModel.countDocuments()).toBe(0);
+        });
+    });
+
     describe('the date the payment was made', () => {
         it('records the date the client supplied', async () => {
             const { response } = await makePayment({

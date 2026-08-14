@@ -200,7 +200,7 @@ describe(`POST ${REGISTER_URL}`, () => {
             const response = await register(validRegisterPayload({ email }));
 
             expect(response.status).toBe(400);
-            expect(response.body.errors.email).toBe('Invalid Email Address');
+            expect(response.body.errors.email).toBe('Email address must be text');
         });
 
         it('creates no user and sets no cookie', async () => {

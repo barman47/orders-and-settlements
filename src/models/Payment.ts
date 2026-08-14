@@ -1,16 +1,15 @@
 import { Schema, model } from 'mongoose';
 
 import { PaymentDocument as Payment, PAYMENT_STATUS_VALUES, PaymentStatus } from '@app/types';
-import isValidAmount from '@app/utils/isValidAmount';
+import { MINIMUM_PAYMENT_AMOUNT } from '@app/utils/constants';
 
 const PaymentSchema = new Schema<Payment>(({
     amount: {
         type: Number,
         required: [true, 'Payment amount is required'],
-        validate: {
-            validator: isValidAmount,
-            message: () => `Payment amount ({VALUE}) cannot be less than or equal to zero`
-        }
+        // Subsumes the old "greater than zero" rule, which is why there is only
+        // one constraint here now.
+        min: [MINIMUM_PAYMENT_AMOUNT, `Payment amount must be at least ${MINIMUM_PAYMENT_AMOUNT}`]
     },
 
     date: {
