@@ -80,18 +80,12 @@ const Dashboard = () => {
     }, [unauthenticated, navigate]);
 
     const rows = useMemo(() => {
-        // The list endpoint joins the payments, so paid and due are derivable
-        // from the one response rather than a request per row.
         const summarised = (orders.data ?? []).map((order) => ({
             order,
             summary: summariseOrder({ ...order, amountPaid: totalPaid(order.payments) })
         }));
 
-        // No client-side filtering: the server already applied it, and filtering
-        // again would only be able to hide rows if the two ever disagreed.
-        return summarised.sort(
-            (a, b) => new Date(a.order.dueDate).getTime() - new Date(b.order.dueDate).getTime()
-        );
+        return summarised.sort((a, b) => new Date(a.order.dueDate).getTime() - new Date(b.order.dueDate).getTime());
     }, [orders.data]);
 
     return (

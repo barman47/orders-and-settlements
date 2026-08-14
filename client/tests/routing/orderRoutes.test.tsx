@@ -1,6 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import axios, { type AxiosResponse } from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -86,5 +86,20 @@ describe('the order routes', () => {
         await renderAt('/dashboard');
 
         expect(await screen.findByRole('heading', { name: 'Orders' })).toBeInTheDocument();
+    });
+
+    describe('page titles', () => {
+        it.each([
+            ['/dashboard', 'Orders · Orders & Settlements'],
+            ['/orders/new', 'New order · Orders & Settlements'],
+            ['/orders/order-1', 'Order · Orders & Settlements'],
+            ['/orders/order-1/edit', 'Edit order · Orders & Settlements']
+        ])('sets the document title at %s', async (path, expected) => {
+            await renderAt(path);
+
+            // `head` on a route does nothing unless <HeadContent /> is rendered,
+            // so this is really a test that the two are wired together.
+            await waitFor(() => expect(document.title).toBe(expected));
+        });
     });
 });

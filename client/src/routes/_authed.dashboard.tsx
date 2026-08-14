@@ -1,5 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 
+import { pageTitle } from '../utils/pageTitle';
+
 import DashboardPage from '../pages/Dashboard';
 import { ORDER_STATUS_VALUES, type OrderStatus } from '../types';
 
@@ -13,5 +15,6 @@ export const Route = createFileRoute('/_authed/dashboard')({
 
         return ORDER_STATUS_VALUES.includes(status as OrderStatus) ? { status: status as OrderStatus } : {};
     },
+    head: () => ({ meta: [{ title: pageTitle('Orders') }] }),
     component: DashboardPage
 });

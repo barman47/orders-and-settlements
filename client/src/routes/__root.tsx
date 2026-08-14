@@ -1,11 +1,13 @@
-import { Outlet, createRootRoute } from '@tanstack/react-router';
+import { HeadContent, Outlet, createRootRoute } from '@tanstack/react-router';
 import { TanStackRouterDevtools } from '@tanstack/react-router-devtools';
 
-// No header here: it belongs to the _authed layout, so the sign-in and register
-// pages neither render it nor ask who is signed in to decide not to.
+import { APP_NAME } from '../utils/pageTitle';
+
 export const Route = createRootRoute({
+    head: () => ({ meta: [{ title: APP_NAME }] }),
     component: () => (
         <>
+            <HeadContent />
             <Outlet />
             {import.meta.env.DEV && <TanStackRouterDevtools position="bottom-right" />}
         </>
