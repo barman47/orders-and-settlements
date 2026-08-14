@@ -6,7 +6,7 @@ import { logger } from '@app/utils/logger';
 import { BadRequestError, UnauthorizedError, ValidationError } from '@app/utils/AppError';
 import { authService } from '@app/services/api/auth.service';
 import { sendServerResponse } from '@app/utils/sendServerResponse';
-import { setTokenCookie } from '@app/utils/tokenCookie';
+import { clearTokenCookie, setTokenCookie } from '@app/utils/tokenCookie';
 
 export class Auth {
     public async register(req: Request, res: Response): Promise<void> {
@@ -72,6 +72,30 @@ export class Auth {
             statusCode: 200,
             data: user,
             msg: 'Logged in successfully'
+        });
+    }
+
+    public async me(req: Request, res: Response): Promise<void> {
+        const user = await authService.getUserById(req.user!._id.toString());
+
+        if (!user) {
+            throw new UnauthorizedError('Authentication required');
+        }
+
+        sendServerResponse(res, {
+            success: true,
+            statusCode: 200,
+            data: user
+        });
+    }
+
+    public async logout(_req: Request, res: Response): Promise<void> {
+        clearTokenCookie(res);
+
+        sendServerResponse(res, {
+            success: true,
+            statusCode: 200,
+            msg: 'Logged out successfully'
         });
     }
 }

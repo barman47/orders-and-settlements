@@ -1,5 +1,5 @@
 import { useState, type ChangeEvent, type SubmitEvent } from 'react';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link as RouterLink, useNavigate } from '@tanstack/react-router';
 import axios from 'axios';
 import Alert from '@mui/material/Alert';
@@ -16,6 +16,7 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 
 import type { ApiErrorBody, ApiResponse, AuthUser, LoginPayload } from '../types';
+import { sessionQueryKey } from '../utils/session';
 import { toFieldErrors } from '../utils/toFieldErrors';
 import { validateUserLogin } from '../utils/validation/auth';
 
@@ -23,6 +24,7 @@ const EMPTY_FORM: LoginPayload = { email: '', password: '' };
 
 const Login = () => {
     const navigate = useNavigate();
+    const queryClient = useQueryClient();
     const [form, setForm] = useState<LoginPayload>(EMPTY_FORM);
     const [errors, setErrors] = useState<LoginPayload>({} as LoginPayload);
     const [showPassword, setShowPassword] = useState(false);
@@ -51,6 +53,9 @@ const Login = () => {
             return body;
         },
         onSuccess: () => {
+            // A session exists now; the cached 401 from before sign-in does not
+            // reflect that, and the header reads this key.
+            void queryClient.invalidateQueries({ queryKey: sessionQueryKey });
             navigate({ to: '/dashboard' });
         },
         onError: (error: Error) => {

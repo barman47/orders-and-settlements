@@ -102,6 +102,8 @@ requests must be sent with credentials.
 | --- | --- | --- | --- |
 | `POST` | `/auth/register` | `{ email, password, confirmPassword }` | Create an account, sets the cookie |
 | `POST` | `/auth/login` | `{ email, password }` | Sign in, sets the cookie |
+| `POST` | `/auth/logout` | — | Clears the cookie |
+| `GET` | `/auth/me` | — | The signed-in user, or 401 |
 | `POST` | `/orders` | `{ customer, dueDate, lineItems[] }` | Create an order |
 | `GET` | `/orders` | — | List the caller's orders; `?status=` filters |
 | `GET` | `/orders/:id` | — | One order |
@@ -109,6 +111,11 @@ requests must be sent with credentials.
 | `DELETE` | `/orders/:id` | — | Delete an order |
 | `POST` | `/payments` | `{ orderId, amount, date?, note? }` | Record a payment |
 | `GET` | `/payments/:orderId` | — | Payment history for one order |
+
+`GET /auth/me` reads the user back from the database rather than trusting the token payload, so a
+token that outlives its account answers 401. `POST /auth/logout` is deliberately **not**
+authenticated: clearing a cookie that has already expired should be quiet rather than answer 401,
+and the only cookie it can clear is the caller's own.
 
 A line item is `{ description, quantity, unitPrice }`. `subTotal` and `total` are **never accepted
 from a client** — `OrderSchema.pre('validate')` recomputes them from the line items on every write.
@@ -255,11 +262,6 @@ authoritative check is the in-transaction one.
   probably reject non-string credentials outright.
 - **The minimum payment amount is not enforced as specified.** The brief asks for `>= 0.01`; the
   validator only rejects `<= 0`, so `0.001` is accepted.
-- **There is no logout.** `clearTokenCookie` exists in `src/utils/tokenCookie.ts` but no route
-  calls it, so the cookie can only be cleared by expiry or by the browser.
-- **The client has no session endpoint to consult.** With no `GET /auth/me`, a protected page
-  discovers an expired cookie by making a request and handling the 401, which redirects to
-  `/login` after a visible flash rather than before rendering.
 
 ## Improvements
 - Use a global logger or logging system in `utils/logger.ts` instead of `console.*` logs

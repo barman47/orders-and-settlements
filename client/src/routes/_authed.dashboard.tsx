@@ -7,7 +7,7 @@ export interface DashboardSearch {
     status?: OrderStatus;
 }
 
-export const Route = createFileRoute('/dashboard')({
+export const Route = createFileRoute('/_authed/dashboard')({
     validateSearch: (search: Record<string, unknown>): DashboardSearch => {
         const status = search.status;
 

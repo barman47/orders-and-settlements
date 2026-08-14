@@ -1,5 +1,5 @@
 import { useState, type ChangeEvent, type SubmitEvent } from 'react';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link as RouterLink, useNavigate } from '@tanstack/react-router';
 import axios from 'axios';
 import Alert from '@mui/material/Alert';
@@ -17,6 +17,7 @@ import Typography from '@mui/material/Typography';
 
 import type { ApiErrorBody, ApiResponse, AuthUser, RegisterUserPayload } from '../types';
 import { MINIMUM_PASSWORD_LENGTH } from '../utils/constants';
+import { sessionQueryKey } from '../utils/session';
 import { toFieldErrors } from '../utils/toFieldErrors';
 import { validateRegisterUser } from '../utils/validation/auth';
 
@@ -24,6 +25,7 @@ const EMPTY_FORM: RegisterUserPayload = { email: '', password: '', confirmPasswo
 
 const Register = () => {
     const navigate = useNavigate();
+    const queryClient = useQueryClient();
     const [form, setForm] = useState<RegisterUserPayload>(EMPTY_FORM);
     const [errors, setErrors] = useState<RegisterUserPayload>({} as RegisterUserPayload);
     const [showPasswords, setShowPasswords] = useState(false);
@@ -49,6 +51,9 @@ const Register = () => {
             return body;
         },
         onSuccess: () => {
+            // A session exists now; the cached 401 from before sign-in does not
+            // reflect that, and the header reads this key.
+            void queryClient.invalidateQueries({ queryKey: sessionQueryKey });
             navigate({ to: '/dashboard' });
         },
         onError: (error: Error) => {

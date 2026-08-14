@@ -10,6 +10,10 @@ class AuthService {
         return selectPassword ? UserModel.findOne({ email: email.toString().toLowerCase().trim() }).select('+password') : UserModel.findOne({ email: email.toString().toLowerCase().trim() }); 
     }
 
+    async getUserById (id: string): Promise<UserDocument | null> {
+        return UserModel.findById(id);
+    }
+
     async matchPassword(user: UserDocument, password: string): Promise<boolean> {
         return await user.matchPassword(password);
     }

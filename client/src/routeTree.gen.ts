@@ -10,20 +10,20 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as DashboardRouteImport } from './routes/dashboard'
+import { Route as AuthedRouteImport } from './routes/_authed'
 import { Route as LoginRouteImport } from './routes/login'
-import { Route as OrdersOrderIdRouteImport } from './routes/orders.$orderId'
-import { Route as OrdersNewRouteImport } from './routes/orders.new'
-import { Route as OrdersOrderIdEditRouteImport } from './routes/orders.$orderId.edit'
+import { Route as AuthedDashboardRouteImport } from './routes/_authed.dashboard'
+import { Route as AuthedOrdersOrderIdRouteImport } from './routes/_authed.orders.$orderId'
+import { Route as AuthedOrdersNewRouteImport } from './routes/_authed.orders.new'
+import { Route as AuthedOrdersOrderIdEditRouteImport } from './routes/_authed.orders.$orderId.edit'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const DashboardRoute = DashboardRouteImport.update({
-  id: '/dashboard',
-  path: '/dashboard',
+const AuthedRoute = AuthedRouteImport.update({
+  id: '/_authed',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -31,80 +31,85 @@ const LoginRoute = LoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
-const OrdersOrderIdRoute = OrdersOrderIdRouteImport.update({
+const AuthedDashboardRoute = AuthedDashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedOrdersOrderIdRoute = AuthedOrdersOrderIdRouteImport.update({
   id: '/orders/$orderId',
   path: '/orders/$orderId',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AuthedRoute,
 } as any)
-const OrdersNewRoute = OrdersNewRouteImport.update({
+const AuthedOrdersNewRoute = AuthedOrdersNewRouteImport.update({
   id: '/orders/new',
   path: '/orders/new',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AuthedRoute,
 } as any)
-const OrdersOrderIdEditRoute = OrdersOrderIdEditRouteImport.update({
+const AuthedOrdersOrderIdEditRoute = AuthedOrdersOrderIdEditRouteImport.update({
   id: '/edit',
   path: '/edit',
-  getParentRoute: () => OrdersOrderIdRoute,
+  getParentRoute: () => AuthedOrdersOrderIdRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
-  '/orders/$orderId': typeof OrdersOrderIdRouteWithChildren
-  '/orders/new': typeof OrdersNewRoute
-  '/orders/$orderId/edit': typeof OrdersOrderIdEditRoute
+  '/dashboard': typeof AuthedDashboardRoute
+  '/orders/$orderId': typeof AuthedOrdersOrderIdRouteWithChildren
+  '/orders/new': typeof AuthedOrdersNewRoute
+  '/orders/$orderId/edit': typeof AuthedOrdersOrderIdEditRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
-  '/orders/$orderId': typeof OrdersOrderIdRouteWithChildren
-  '/orders/new': typeof OrdersNewRoute
-  '/orders/$orderId/edit': typeof OrdersOrderIdEditRoute
+  '/dashboard': typeof AuthedDashboardRoute
+  '/orders/$orderId': typeof AuthedOrdersOrderIdRouteWithChildren
+  '/orders/new': typeof AuthedOrdersNewRoute
+  '/orders/$orderId/edit': typeof AuthedOrdersOrderIdEditRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/dashboard': typeof DashboardRoute
+  '/_authed': typeof AuthedRouteWithChildren
   '/login': typeof LoginRoute
-  '/orders/$orderId': typeof OrdersOrderIdRouteWithChildren
-  '/orders/new': typeof OrdersNewRoute
-  '/orders/$orderId/edit': typeof OrdersOrderIdEditRoute
+  '/_authed/dashboard': typeof AuthedDashboardRoute
+  '/_authed/orders/$orderId': typeof AuthedOrdersOrderIdRouteWithChildren
+  '/_authed/orders/new': typeof AuthedOrdersNewRoute
+  '/_authed/orders/$orderId/edit': typeof AuthedOrdersOrderIdEditRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/dashboard'
     | '/login'
+    | '/dashboard'
     | '/orders/$orderId'
     | '/orders/new'
     | '/orders/$orderId/edit'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/dashboard'
     | '/login'
+    | '/dashboard'
     | '/orders/$orderId'
     | '/orders/new'
     | '/orders/$orderId/edit'
   id:
     | '__root__'
     | '/'
-    | '/dashboard'
+    | '/_authed'
     | '/login'
-    | '/orders/$orderId'
-    | '/orders/new'
-    | '/orders/$orderId/edit'
+    | '/_authed/dashboard'
+    | '/_authed/orders/$orderId'
+    | '/_authed/orders/new'
+    | '/_authed/orders/$orderId/edit'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  DashboardRoute: typeof DashboardRoute
+  AuthedRoute: typeof AuthedRouteWithChildren
   LoginRoute: typeof LoginRoute
-  OrdersOrderIdRoute: typeof OrdersOrderIdRouteWithChildren
-  OrdersNewRoute: typeof OrdersNewRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -116,11 +121,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/dashboard': {
-      id: '/dashboard'
-      path: '/dashboard'
-      fullPath: '/dashboard'
-      preLoaderRoute: typeof DashboardRouteImport
+    '/_authed': {
+      id: '/_authed'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AuthedRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -130,48 +135,67 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/orders/$orderId': {
-      id: '/orders/$orderId'
+    '/_authed/dashboard': {
+      id: '/_authed/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof AuthedDashboardRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/orders/$orderId': {
+      id: '/_authed/orders/$orderId'
       path: '/orders/$orderId'
       fullPath: '/orders/$orderId'
-      preLoaderRoute: typeof OrdersOrderIdRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthedOrdersOrderIdRouteImport
+      parentRoute: typeof AuthedRoute
     }
-    '/orders/new': {
-      id: '/orders/new'
+    '/_authed/orders/new': {
+      id: '/_authed/orders/new'
       path: '/orders/new'
       fullPath: '/orders/new'
-      preLoaderRoute: typeof OrdersNewRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AuthedOrdersNewRouteImport
+      parentRoute: typeof AuthedRoute
     }
-    '/orders/$orderId/edit': {
-      id: '/orders/$orderId/edit'
+    '/_authed/orders/$orderId/edit': {
+      id: '/_authed/orders/$orderId/edit'
       path: '/edit'
       fullPath: '/orders/$orderId/edit'
-      preLoaderRoute: typeof OrdersOrderIdEditRouteImport
-      parentRoute: typeof OrdersOrderIdRoute
+      preLoaderRoute: typeof AuthedOrdersOrderIdEditRouteImport
+      parentRoute: typeof AuthedOrdersOrderIdRoute
     }
   }
 }
 
-interface OrdersOrderIdRouteChildren {
-  OrdersOrderIdEditRoute: typeof OrdersOrderIdEditRoute
+interface AuthedOrdersOrderIdRouteChildren {
+  AuthedOrdersOrderIdEditRoute: typeof AuthedOrdersOrderIdEditRoute
 }
 
-const OrdersOrderIdRouteChildren: OrdersOrderIdRouteChildren = {
-  OrdersOrderIdEditRoute: OrdersOrderIdEditRoute,
+const AuthedOrdersOrderIdRouteChildren: AuthedOrdersOrderIdRouteChildren = {
+  AuthedOrdersOrderIdEditRoute: AuthedOrdersOrderIdEditRoute,
 }
 
-const OrdersOrderIdRouteWithChildren = OrdersOrderIdRoute._addFileChildren(
-  OrdersOrderIdRouteChildren,
-)
+const AuthedOrdersOrderIdRouteWithChildren =
+  AuthedOrdersOrderIdRoute._addFileChildren(AuthedOrdersOrderIdRouteChildren)
+
+interface AuthedRouteChildren {
+  AuthedDashboardRoute: typeof AuthedDashboardRoute
+  AuthedOrdersOrderIdRoute: typeof AuthedOrdersOrderIdRouteWithChildren
+  AuthedOrdersNewRoute: typeof AuthedOrdersNewRoute
+}
+
+const AuthedRouteChildren: AuthedRouteChildren = {
+  AuthedDashboardRoute: AuthedDashboardRoute,
+  AuthedOrdersOrderIdRoute: AuthedOrdersOrderIdRouteWithChildren,
+  AuthedOrdersNewRoute: AuthedOrdersNewRoute,
+}
+
+const AuthedRouteWithChildren =
+  AuthedRoute._addFileChildren(AuthedRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  DashboardRoute: DashboardRoute,
+  AuthedRoute: AuthedRouteWithChildren,
   LoginRoute: LoginRoute,
-  OrdersOrderIdRoute: OrdersOrderIdRouteWithChildren,
-  OrdersNewRoute: OrdersNewRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
