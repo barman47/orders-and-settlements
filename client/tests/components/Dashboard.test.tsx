@@ -14,10 +14,10 @@ vi.mock('@tanstack/react-router', () => ({
 }));
 
 import Dashboard from '../../src/components/Dashboard';
-import { OrderStatus, type Order, type Payment } from '../../src/types';
+import { OrderStatus, type OrderWithPayments, type Payment } from '../../src/types';
 import { renderWithProviders } from '../helpers/render';
 
-const buildOrder = (overrides: Partial<Order> = {}): Order => ({
+const buildOrder = (overrides: Partial<OrderWithPayments> = {}): OrderWithPayments => ({
     _id: 'order-1',
     customer: 'Acme Ltd',
     // Far enough out that the suite does not turn these orders overdue over time.
@@ -27,18 +27,20 @@ const buildOrder = (overrides: Partial<Order> = {}): Order => ({
     subTotal: 1000,
     total: 1000,
     user: 'user-1',
+    payments: [],
     ...overrides
 });
 
 /**
- * The dashboard reads two endpoints now: the order list, then the payments of
- * each order. Routing by URL keeps one stub honest about both.
+ * The list carries each order's payments, so the dashboard itself only calls
+ * one endpoint. The record-payment dialog it renders still loads its own
+ * history, which is why this stub still answers /payments/.
  */
-const stubOrders = (orders: Order[], paymentsByOrderId: Record<string, Payment[]> = {}) =>
+const stubOrders = (orders: OrderWithPayments[]) =>
     vi.spyOn(axios, 'get').mockImplementation((url: string) => {
         if (url.startsWith('/api/v1/payments/')) {
             const orderId = url.replace('/api/v1/payments/', '');
-            const payments = paymentsByOrderId[orderId] ?? [];
+            const payments = orders.find((order) => order._id === orderId)?.payments ?? [];
 
             return Promise.resolve({
                 data: { success: true, data: payments, count: payments.length },
@@ -104,9 +106,7 @@ describe('Dashboard', () => {
     });
 
     it('settles a paid order to nothing outstanding', async () => {
-        stubOrders([buildOrder({ status: OrderStatus.Paid })], {
-            'order-1': [buildPayment({ amount: 1000 })]
-        });
+        stubOrders([buildOrder({ status: OrderStatus.Paid, payments: [buildPayment({ amount: 1000 })] })]);
         renderWithProviders(<Dashboard />);
 
         await waitFor(async () => expect((await rowFor('Acme Ltd'))[4]).toHaveTextContent('$1,000.00'));
@@ -123,9 +123,7 @@ describe('Dashboard', () => {
     });
 
     it('shows the real amount paid and due for a part-paid order', async () => {
-        stubOrders([buildOrder({ status: OrderStatus.PartiallyPaid })], {
-            'order-1': [buildPayment({ amount: 400 })]
-        });
+        stubOrders([buildOrder({ status: OrderStatus.PartiallyPaid, payments: [buildPayment({ amount: 400 })] })]);
         renderWithProviders(<Dashboard />);
 
         await waitFor(async () => expect((await rowFor('Acme Ltd'))[4]).toHaveTextContent('$400.00'));
@@ -133,29 +131,30 @@ describe('Dashboard', () => {
     });
 
     it('adds up several payments against one order', async () => {
-        stubOrders([buildOrder({ status: OrderStatus.PartiallyPaid })], {
-            'order-1': [
-                buildPayment({ _id: 'p1', amount: 400 }),
-                buildPayment({ _id: 'p2', amount: 250 })
-            ]
-        });
+        stubOrders([
+            buildOrder({
+                status: OrderStatus.PartiallyPaid,
+                payments: [buildPayment({ _id: 'p1', amount: 400 }), buildPayment({ _id: 'p2', amount: 250 })]
+            })
+        ]);
         renderWithProviders(<Dashboard />);
 
         await waitFor(async () => expect((await rowFor('Acme Ltd'))[4]).toHaveTextContent('$650.00'));
         expect((await rowFor('Acme Ltd'))[5]).toHaveTextContent('$350.00');
     });
 
-    it('asks for the payments of each order it lists', async () => {
+    it('reads everything it needs from one request', async () => {
         const get = stubOrders([
             buildOrder({ _id: 'order-1', customer: 'Acme Ltd' }),
             buildOrder({ _id: 'order-2', customer: 'Globex Inc' })
         ]);
         renderWithProviders(<Dashboard />);
 
-        await waitFor(() => {
-            expect(get).toHaveBeenCalledWith('/api/v1/payments/order-1', { withCredentials: true });
-            expect(get).toHaveBeenCalledWith('/api/v1/payments/order-2', { withCredentials: true });
-        });
+        await screen.findByRole('cell', { name: 'Acme Ltd' });
+
+        // The list carries the payments, so listing N orders is one request,
+        // not one plus N.
+        expect(get).toHaveBeenCalledTimes(1);
     });
 
     describe('the status filter', () => {
@@ -173,7 +172,7 @@ describe('Dashboard', () => {
         it('clears the status from the URL when All is chosen', async () => {
             const user = userEvent.setup();
             search.current = { status: OrderStatus.Paid };
-            stubOrders([buildOrder({ status: OrderStatus.Paid })], { 'order-1': [buildPayment({ amount: 1000 })] });
+            stubOrders([buildOrder({ status: OrderStatus.Paid, payments: [buildPayment({ amount: 1000 })] })]);
             renderWithProviders(<Dashboard />);
 
             await screen.findByRole('cell', { name: 'Acme Ltd' });

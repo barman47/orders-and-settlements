@@ -106,7 +106,7 @@ requests must be sent with credentials.
 | `POST` | `/auth/refresh` | — | Trades a refresh token for a new access token |
 | `GET` | `/auth/me` | — | The signed-in user, or 401 |
 | `POST` | `/orders` | `{ customer, dueDate, lineItems[] }` | Create an order |
-| `GET` | `/orders` | — | List the caller's orders; `?status=` filters |
+| `GET` | `/orders` | — | List the caller's orders with their payments; `?status=` filters |
 | `GET` | `/orders/export` | — | Orders created in `?from=&to=`, each with its payments |
 | `GET` | `/orders/:id` | — | One order |
 | `PATCH` | `/orders/:id` | `{ customer, dueDate, lineItems[] }` | Edit an order |
@@ -163,6 +163,9 @@ its status, so it stays `pending` however late it gets. Both clients compensate 
 displayed status from the due date (`client/src/utils/orderSummary.ts`), and `GET /orders?status=`
 does the same in its query rather than filtering on the stored column — otherwise
 `?status=overdue` would return nothing at all for exactly the orders that most need chasing.
+
+`GET /orders` joins each order's payments in the same aggregation, so a client can work out what
+is paid and what is due from one response rather than a request per row.
 
 That means **the stored status and the displayed status can differ**, deliberately. A background
 job that swept lapsed orders into `overdue`, or a Mongoose virtual, would remove the divergence;
@@ -379,6 +382,4 @@ asserts both survive.
 - Use a global logger or logging system in `utils/logger.ts` instead of `console.*` logs
 - Make timestamps and dates timezone aware in order to be able to accurately filter or find cutomer data based on the timezone they are operating from
 - Paginate the order endpoints
-- Return `amountPaid`/`amountDue` on the order endpoints. The dashboard currently fetches the
-  payments of every listed order to compute them, which is one request per row.
 - Add the remaining stretch goals: refunds, and an audit log of status changes

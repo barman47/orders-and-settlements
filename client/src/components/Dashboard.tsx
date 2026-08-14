@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useQueries, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Link as RouterLink, useNavigate, useSearch } from '@tanstack/react-router';
 import axios from 'axios';
 import Alert from '@mui/material/Alert';
@@ -27,8 +27,8 @@ import RefreshIcon from '@mui/icons-material/Refresh';
 
 import ExportOrdersDialog from './ExportOrdersDialog';
 import RecordPaymentDialog from './RecordPaymentDialog';
-import { OrderStatus, type ApiErrorBody, type ApiResponse, type Order } from '../types';
-import { fetchPayments, paymentsQueryKey, totalPaid } from '../utils/fetchPayments';
+import { OrderStatus, type ApiErrorBody, type ApiResponse, type Order, type OrderWithPayments } from '../types';
+import { totalPaid } from '../utils/fetchPayments';
 import { formatDate, formatMoney } from '../utils/format';
 import { isUnauthenticated } from '../utils/isUnauthenticated';
 import { STATUS_COLOURS, STATUS_LABELS } from '../utils/orderStatus';
@@ -49,10 +49,10 @@ const Dashboard = () => {
     const orders = useQuery({
         queryKey: ['orders', filter],
         retry: false,
-        queryFn: async (): Promise<Order[]> => {
+        queryFn: async (): Promise<OrderWithPayments[]> => {
             try {
                 // The access token is an httpOnly cookie, so the request has to carry it.
-                const { data } = await axios.get<ApiResponse<Order[]>>('/api/v1/orders', {
+                const { data } = await axios.get<ApiResponse<OrderWithPayments[]>>('/api/v1/orders', {
                     withCredentials: true,
                     params: filter === 'all' ? undefined : { status: filter }
                 });
@@ -60,7 +60,7 @@ const Dashboard = () => {
                 return data.data ?? [];
             } catch (error) {
                 if (axios.isAxiosError(error) && error.response) {
-                    const { msg } = ((error.response.data as ApiResponse<Order[]> | undefined)?.errors ??
+                    const { msg } = ((error.response.data as ApiResponse<OrderWithPayments[]> | undefined)?.errors ??
                         {}) as ApiErrorBody;
 
                     throw new Error(msg ?? 'Could not load your orders. Please try again.', { cause: error });
@@ -79,36 +79,20 @@ const Dashboard = () => {
         }
     }, [unauthenticated, navigate]);
 
-    // One request per order: the API exposes payments only per order, with no
-    // aggregate on the list endpoint. Fine at this size; an `amountPaid` on
-    // GET /orders would collapse it back to a single round trip.
-    const paymentQueries = useQueries({
-        queries: (orders.data ?? []).map((order) => ({
-            queryKey: paymentsQueryKey(order._id),
-            queryFn: () => fetchPayments(order._id),
-            retry: false
-        }))
-    });
-
     const rows = useMemo(() => {
-        const summarised = (orders.data ?? []).map((order, index) => {
-            const payments = paymentQueries[index]?.data;
-            // Until the payments land, fall back to what the status alone
-            // implies rather than flashing a wrong number.
-            const amountPaid = payments ? totalPaid(payments) : undefined;
-
-            return {
-                order,
-                summary: summariseOrder(amountPaid === undefined ? order : { ...order, amountPaid })
-            };
-        });
+        // The list endpoint joins the payments, so paid and due are derivable
+        // from the one response rather than a request per row.
+        const summarised = (orders.data ?? []).map((order) => ({
+            order,
+            summary: summariseOrder({ ...order, amountPaid: totalPaid(order.payments) })
+        }));
 
         // No client-side filtering: the server already applied it, and filtering
         // again would only be able to hide rows if the two ever disagreed.
         return summarised.sort(
             (a, b) => new Date(a.order.dueDate).getTime() - new Date(b.order.dueDate).getTime()
         );
-    }, [orders.data, paymentQueries]);
+    }, [orders.data]);
 
     return (
         <Container maxWidth="lg" sx={{ py: { xs: 3, sm: 5 } }}>

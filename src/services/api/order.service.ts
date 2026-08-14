@@ -1,7 +1,6 @@
-import { ClientSession, QueryFilter, Types } from 'mongoose';
+import { ClientSession, PipelineStage, QueryFilter, Types } from 'mongoose';
 
 import OrderModel from '@app/models/Order';
-// Imported for its collection name, which the $lookup below needs.
 import PaymentModel from '@app/models/Payment';
 import {
     CreateOrderPayload,
@@ -26,8 +25,28 @@ class OrderService {
         return await OrderModel.findOne({ _id:  orderId, user: userId }).lean();
     }
 
-    async getOrders(userId: string, filters: GetOrdersQuery = {}): Promise<Order[]> {
-        return OrderModel.find({ user: userId, ...this.statusFilter(filters.status) }).lean();
+    private toUserId(userId: string): Types.ObjectId {
+        return OrderModel.schema.path('user').cast(userId) as Types.ObjectId;
+    }
+
+    private paymentsLookup(): PipelineStage.Lookup {
+        return {
+            $lookup: {
+                from: PaymentModel.collection.name,
+                let: { orderId: { $toString: '$_id' } },
+                pipeline: [{ $match: { $expr: { $eq: ['$orderId', '$$orderId'] } } }, { $sort: { date: 1 } }],
+                as: 'payments'
+            }
+        };
+    }
+
+    async getOrders(userId: string, filters: GetOrdersQuery = {}): Promise<OrderWithPayments[]> {
+        return OrderModel.aggregate<OrderWithPayments>([
+            {
+                $match: { user: this.toUserId(userId), ...this.statusFilter(filters.status) }
+            },
+            this.paymentsLookup()
+        ]);
     }
 
     /**
@@ -72,10 +91,7 @@ class OrderService {
 
         return OrderModel.aggregate<OrderWithPayments>([
             {
-                $match: {
-                    user: new Types.ObjectId(userId),
-                    createdAt: { $gte: start, $lte: end }
-                }
+                $match: { user: this.toUserId(userId), createdAt: { $gte: start, $lte: end } }
             },
             { $sort: { createdAt: 1 } },
             {

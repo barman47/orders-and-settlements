@@ -86,9 +86,7 @@ export class Order {
             throw new ValidationError('Invalid order filters', { errors: { ...errors } });
         }
 
-        const orders = await orderService.getOrders(req.user!._id.toString(), {
-            status: (req.query.status as OrderStatus) || undefined
-        });
+        const orders = await orderService.getOrders(req.user!._id.toString(), { status: (req.query.status as OrderStatus) || undefined });
 
         sendServerResponse(res, {
             statusCode: 200,
