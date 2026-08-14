@@ -1,10 +1,22 @@
 import { Request, Response } from 'express';
 import mongoose from 'mongoose';
 
-import { CreateOrderPayload, OrderIdParams, OrderStatus, UpdateOrderPayload } from '@app/types';
+import {
+    CreateOrderPayload,
+    ExportOrdersQuery,
+    OrderIdParams,
+    OrderStatus,
+    UpdateOrderPayload
+} from '@app/types';
 import { NotFoundError, ValidationError } from '@app/utils/AppError';
 import { sendServerResponse } from '@app/utils/sendServerResponse';
-import { validateCreateOrder, validateGetOrdersQuery, validateOrderIdParam, validateUpdateOrder } from '@app/utils/validation/order';
+import {
+    validateCreateOrder,
+    validateExportOrdersQuery,
+    validateGetOrdersQuery,
+    validateOrderIdParam,
+    validateUpdateOrder
+} from '@app/utils/validation/order';
 import { orderService } from '@app/services/api/order.service';
 import { paymentService } from '@app/services/api/payment.service';
 
@@ -25,6 +37,25 @@ export class Order {
             success: true,
             data: newOrder,
             msg: 'Order created successfully'
+        });
+    }
+
+    public async exportOrders(req: Request, res: Response): Promise<void> {
+        const { errors, isValid } = validateExportOrdersQuery(req.query as Record<string, unknown>);
+
+        if (!isValid) {
+            throw new ValidationError('Invalid export range', { errors: { ...errors } });
+        }
+
+        const { from, to } = req.query as ExportOrdersQuery;
+
+        const data = await orderService.getOrdersByCreatedAtRange(req.user!._id.toString(), from!, to!);
+
+        sendServerResponse(res, {
+            statusCode: 200,
+            success: true,
+            data,
+            count: data.length
         });
     }
 

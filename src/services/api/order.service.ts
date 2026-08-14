@@ -1,7 +1,19 @@
-import { ClientSession, QueryFilter } from 'mongoose';
+import { ClientSession, QueryFilter, Types } from 'mongoose';
 
 import OrderModel from '@app/models/Order';
-import { CreateOrderPayload, GetOrdersQuery, LineItem, Order, OrderDocument, OrderStatus, OrderTotals, UpdateOrderPayload } from '@app/types';
+// Imported for its collection name, which the $lookup below needs.
+import PaymentModel from '@app/models/Payment';
+import {
+    CreateOrderPayload,
+    GetOrdersQuery,
+    LineItem,
+    Order,
+    OrderDocument,
+    OrderStatus,
+    OrderTotals,
+    OrderWithPayments,
+    UpdateOrderPayload
+} from '@app/types';
 import { ConflictError } from '@app/utils/AppError';
 import formatNumber from '@app/utils/formatNumber';
 
@@ -49,6 +61,35 @@ class OrderService {
 
         // pending and partially_paid, only while the due date still stands.
         return { status, dueDate: { $gte: now } };
+    }
+
+    async getOrdersByCreatedAtRange(userId: string, from: string, to: string): Promise<OrderWithPayments[]> {
+        const start = new Date(from);
+        start.setUTCHours(0, 0, 0, 0);
+
+        const end = new Date(to);
+        end.setUTCHours(23, 59, 59, 999);
+
+        return OrderModel.aggregate<OrderWithPayments>([
+            {
+                $match: {
+                    user: new Types.ObjectId(userId),
+                    createdAt: { $gte: start, $lte: end }
+                }
+            },
+            { $sort: { createdAt: 1 } },
+            {
+                $lookup: {
+                    from: PaymentModel.collection.name,
+                    let: { orderId: { $toString: '$_id' } },
+                    pipeline: [
+                        { $match: { $expr: { $eq: ['$orderId', '$$orderId'] } } },
+                        { $sort: { date: 1 } }
+                    ],
+                    as: 'payments'
+                }
+            }
+        ]);
     }
 
     async deleteOrder(orderId: string, userId: string, session?: ClientSession): Promise<boolean> {

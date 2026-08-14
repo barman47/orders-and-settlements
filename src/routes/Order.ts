@@ -15,6 +15,7 @@ class OrderRoutes {
     public routes(): Router {
         this.router.post(`${PATH}`, AuthMiddleware.prototype.protect, asyncHandler(Order.prototype.create));
         this.router.get(`${PATH}`, AuthMiddleware.prototype.protect, asyncHandler(Order.prototype.getOrders));
+        this.router.get(`${PATH}/export`, AuthMiddleware.prototype.protect, asyncHandler(Order.prototype.exportOrders));
         this.router.get(`${PATH}/:id`, AuthMiddleware.prototype.protect, asyncHandler(Order.prototype.getOrder));
         this.router.patch(`${PATH}/:id`, AuthMiddleware.prototype.protect, asyncHandler(Order.prototype.updateOrder));
         this.router.delete(`${PATH}/:id`, AuthMiddleware.prototype.protect, asyncHandler(Order.prototype.deleteOrder));

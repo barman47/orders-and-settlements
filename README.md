@@ -107,6 +107,7 @@ requests must be sent with credentials.
 | `GET` | `/auth/me` | — | The signed-in user, or 401 |
 | `POST` | `/orders` | `{ customer, dueDate, lineItems[] }` | Create an order |
 | `GET` | `/orders` | — | List the caller's orders; `?status=` filters |
+| `GET` | `/orders/export` | — | Orders created in `?from=&to=`, each with its payments |
 | `GET` | `/orders/:id` | — | One order |
 | `PATCH` | `/orders/:id` | `{ customer, dueDate, lineItems[] }` | Edit an order |
 | `DELETE` | `/orders/:id` | — | Delete an order **and its payments** |
@@ -204,6 +205,48 @@ past while a balance remains makes it `overdue`.
 
 An order with **no** payments is never restated this way. `pending` is not a state the
 payment-driven derivation produces, so an unpaid order is edited without touching its status.
+
+---
+
+## Exporting to CSV
+
+`GET /orders/export?from=YYYY-MM-DD&to=YYYY-MM-DD` returns the orders **created** in the range,
+each with the payments recorded against it. Both bounds are required — an export is for a stated
+period, and defaulting one end would produce a file nobody asked for — and both are inclusive whole
+UTC days, so an order raised late on the last day is still in.
+
+**The range applies to `createdAt`**, when the order was raised, which is the period an export
+belongs to. It is not `dueDate`: an order raised in June but due in August belongs to June's
+export. `createdAt` comes from `timestamps: true` and is listed in `SERVER_OWNED`, so a client
+cannot set it.
+
+The file carries both dates — `Created` as well as `Due date` — so the column the range filtered on
+is visible in the output.
+
+**The endpoint returns JSON, not a file.** The shape is useful to any caller, and turning it into
+CSV is a presentation decision — so the client builds the file.
+
+**The payments are joined in the database**, by a `$lookup` in
+`orderService.getOrdersByCreatedAtRange`, so an export of any size is a single round trip. Two
+things about that pipeline are easy to get wrong:
+
+- `PaymentSchema` stores `orderId` as a **String** while `_id` is an **ObjectId**, so a plain
+  `localField`/`foreignField` join matches nothing at all. The lookup converts with `$toString`.
+- An aggregation pipeline is **not cast** the way a query is, so the owner in `$match` has to be a
+  real `ObjectId` — a string silently returns no rows, which would look like an empty account
+  rather than a bug.
+
+The CSV is **one row per payment**, with the order repeated alongside each, which is the flat shape
+a spreadsheet can filter and pivot. An order with no payments still gets a row, with the payment
+columns empty, so nothing in the range goes unlisted. Amount paid and due are derived from the
+payments rather than the stored status, so the file agrees with the dashboard.
+
+Two details in `client/src/utils/csv.ts` worth knowing:
+
+- **Values starting `=`, `+`, `-` or `@` are prefixed with an apostrophe.** A spreadsheet treats
+  those as formulas, so a customer named `=cmd|...` would be executable on open.
+- **The file is written with a BOM**, which is what makes Excel read it as UTF-8 rather than the
+  local codepage.
 
 ---
 
@@ -338,4 +381,4 @@ asserts both survive.
 - Paginate the order endpoints
 - Return `amountPaid`/`amountDue` on the order endpoints. The dashboard currently fetches the
   payments of every listed order to compute them, which is one request per row.
-- Add the stretch goals: refunds, an audit log of status changes, and CSV export
+- Add the remaining stretch goals: refunds, and an audit log of status changes

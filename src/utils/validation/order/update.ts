@@ -11,7 +11,8 @@ const SERVER_OWNED: Record<Exclude<keyof Order, keyof UpdateOrderPayload>, true>
     status: true,
     subTotal: true,
     total: true,
-    user: true
+    user: true,
+    createdAt: true
 };
 
 const SERVER_OWNED_FIELDS = Object.keys(SERVER_OWNED) as (keyof Order)[];

@@ -22,8 +22,10 @@ import Typography from '@mui/material/Typography';
 import AddIcon from '@mui/icons-material/Add';
 import PaymentsIcon from '@mui/icons-material/Payments';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
+import FileDownloadIcon from '@mui/icons-material/FileDownload';
 import RefreshIcon from '@mui/icons-material/Refresh';
 
+import ExportOrdersDialog from './ExportOrdersDialog';
 import RecordPaymentDialog from './RecordPaymentDialog';
 import { OrderStatus, type ApiErrorBody, type ApiResponse, type Order } from '../types';
 import { fetchPayments, paymentsQueryKey, totalPaid } from '../utils/fetchPayments';
@@ -42,6 +44,7 @@ const Dashboard = () => {
     const { status: filterFromUrl } = useSearch({ strict: false }) as { status?: OrderStatus };
     const filter: StatusFilter = filterFromUrl ?? 'all';
     const [payingOrder, setPayingOrder] = useState<Order | null>(null);
+    const [exporting, setExporting] = useState(false);
 
     const orders = useQuery({
         queryKey: ['orders', filter],
@@ -128,9 +131,14 @@ const Dashboard = () => {
                     </Typography>
                 </Stack>
 
-                <Button component={RouterLink} to="/orders/new" variant="contained" startIcon={<AddIcon />}>
-                    New order
-                </Button>
+                <Stack direction="row" spacing={1}>
+                    <Button startIcon={<FileDownloadIcon />} onClick={() => setExporting(true)}>
+                        Export
+                    </Button>
+                    <Button component={RouterLink} to="/orders/new" variant="contained" startIcon={<AddIcon />}>
+                        New order
+                    </Button>
+                </Stack>
             </Box>
 
             <ToggleButtonGroup
@@ -258,6 +266,8 @@ const Dashboard = () => {
             {/* Keyed by order so each one opens a fresh form: a stale amount
                 carried over from the last order would be easy to submit by
                 accident. */}
+            <ExportOrdersDialog open={exporting} onClose={() => setExporting(false)} />
+
             <RecordPaymentDialog
                 key={payingOrder?._id ?? 'none'}
                 order={payingOrder}

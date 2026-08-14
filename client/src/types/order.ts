@@ -1,3 +1,5 @@
+import type { Payment } from './payment';
+
 export const OrderStatus = {
     Pending: 'pending',
     PartiallyPaid: 'partially_paid',
@@ -38,11 +40,11 @@ export type CreateLineItemPayload = Omit<LineItem, '_id'>;
 
 export type OrderTotals = Pick<Order, 'subTotal' | 'total'>;
 
-/* subTotal and total are absent by design: the API recomputes both from the
-   line items in a pre('validate') hook and never accepts them from a client. */
 export type CreateOrderPayload = Pick<Order, 'customer' | 'dueDate'> & {
     lineItems: CreateLineItemPayload[];
 };
+
+export type OrderWithPayments = Order & { payments: Payment[] };
 
 export interface LineItemErrors {
     description?: string;

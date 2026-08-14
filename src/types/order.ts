@@ -1,6 +1,7 @@
 import { Document, Types } from 'mongoose';
 
 import { CreateLineItemPayload, LineItem } from './line-item';
+import { Payment } from './payment';
 
 export const OrderStatus = {
     Pending: 'pending',
@@ -22,6 +23,7 @@ export type Order = {
     subTotal: number;
     total: number;
     user: Types.ObjectId;
+    createdAt: Date;
 };
 
 export type OrderDocument = Order & Document;
@@ -35,3 +37,7 @@ export type OrderTotals = Pick<Order, 'subTotal' | 'total'>;
 export type OrderIdParams = { id: string };
 
 export type GetOrdersQuery = { status?: OrderStatus };
+
+export type ExportOrdersQuery = { from?: string; to?: string };
+
+export type OrderWithPayments = Order & { payments: Payment[] };
