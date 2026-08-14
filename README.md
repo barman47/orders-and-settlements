@@ -1,4 +1,74 @@
-### Testing
+# Orders and Settlements
+
+Create orders with line items, record full or partial payments against them, and track what is
+still owed.
+
+**Live URL:** _TODO — add the deployed link here and in the submission email._
+
+- API: Express 5 + Mongoose (TypeScript), all routes under `/api/v1`
+- Client: React 19 + TanStack Router + TanStack Query + MUI (Vite)
+
+---
+
+## Prerequisites
+
+- **Node 22+** and npm
+- **MongoDB running as a replica set.** A single member is enough. This is not optional:
+  recording a payment opens a transaction, and a standalone `mongod` rejects it with
+  `Transaction numbers are only allowed on a replica set member or mongos`. MongoDB Atlas is a
+  replica set already; a local `mongod` started without `--replSet` is not.
+- Docker, only if you would rather not install MongoDB locally.
+
+## Setup
+
+```bash
+git clone <repo> && cd orders-and-settlements
+npm install
+npm install --prefix client
+```
+
+Create `.env` in the project root:
+
+| Variable | Example | Notes |
+| --- | --- | --- |
+| `PORT` | `4000` | API port |
+| `NODE_ENV` | `development` | `production` makes the auth cookie `Secure; SameSite=None`, which needs HTTPS |
+| `MONGO_URI` | `mongodb://localhost:27018/orders-and-settlements?replicaSet=rs0` | Must point at a replica set |
+| `CLIENT_URL` | `http://localhost:3000` | Origin allowed by CORS |
+| `ALLOWED_ORIGINS` | `http://localhost:3000` | |
+| `JWT_SECRET` | _(random string)_ | |
+| `JWT_EXPIRE` | `86400000` | **Milliseconds** — it is passed straight to the cookie `maxAge` |
+| `REFRESH_TOKEN_SECRET` | _(random string)_ | Reserved; refresh tokens are not implemented yet |
+| `REFRESH_TOKEN_EXPIRE` | `1d` | |
+
+`client/.env` needs only `VITE_API=http://localhost:4000`, which the Vite dev proxy targets.
+
+### Getting a replica set
+
+Either use Atlas, or start one with the compose file in this repo:
+
+```bash
+docker compose up -d mongo      # single-node replica set on 27018, initiates itself
+```
+
+It publishes **27018** so a MongoDB you already have on 27017 is left alone.
+
+## Running
+
+```bash
+npm run dev        # API on :4000 and client on :3000 together
+npm run server     # API only
+npm run build && npm start   # compiled API
+```
+
+Whole stack in Docker instead:
+
+```bash
+docker compose up --build                                     # app on http://localhost:8080
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up   # same, with hot reload
+```
+
+## Testing
 
 ```bash
 npm test          # single run
@@ -13,22 +83,125 @@ not depend on a developer's local `.env`.
 
 > First run downloads a MongoDB binary (~100 MB) and is noticeably slower than later runs.
 
+The client has its own suite (Vitest + Testing Library):
 
-### Improvements
-- Use a global logger or logging system in `utils/logger.ts` instead of `console.*` logs
-- Implement short-lived access tokens with refresh-tokens
-- Make timestamps and dates timezone aware in order to be able to accurately filter or find cutomer data based on the timezone they are operating from
-- Paginate the order endpoints
+```bash
+npm test --prefix client
+npm run typecheck --prefix client
+```
 
-### Known issues
-- **The duplicate-email check is not atomic.** The `getUserByEmail` guard in the controller is
-  check-then-act; two concurrent requests can both pass it, and the second `create` then fails on
-  the unique index as an unhandled driver error (500) instead of a clean 400/409.
-- **A numeric password is accepted.** `.toString()` coercion means `{"password": 12345678}`
-  satisfies the 8-character rule and is hashed and stored. Harmless today, but the endpoint should
-  probably reject non-string credentials outright.
+---
 
-### Assumptions
+## API overview
+
+Every route is under `/api/v1`. Everything except the two auth routes requires the `accessToken`
+cookie, which is **httpOnly** and set by the API — it is never returned in a response body, so
+requests must be sent with credentials.
+
+| Method | Path | Body | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/auth/register` | `{ email, password, confirmPassword }` | Create an account, sets the cookie |
+| `POST` | `/auth/login` | `{ email, password }` | Sign in, sets the cookie |
+| `POST` | `/orders` | `{ customer, dueDate, lineItems[] }` | Create an order |
+| `GET` | `/orders` | — | List the caller's orders; `?status=` filters |
+| `GET` | `/orders/:id` | — | One order |
+| `PATCH` | `/orders/:id` | `{ customer, dueDate, lineItems[] }` | Edit an order |
+| `DELETE` | `/orders/:id` | — | Delete an order |
+| `POST` | `/payments` | `{ orderId, amount, date?, note? }` | Record a payment |
+| `GET` | `/payments/:orderId` | — | Payment history for one order |
+
+A line item is `{ description, quantity, unitPrice }`. `subTotal` and `total` are **never accepted
+from a client** — `OrderSchema.pre('validate')` recomputes them from the line items on every write.
+`status`, `user` and the totals are likewise rejected on `PATCH`.
+
+Successes share one envelope:
+
+```json
+{ "success": true, "data": { }, "msg": "Order created successfully", "count": 3 }
+```
+
+So do failures, with field errors sitting beside the message under the same key:
+
+```json
+{ "success": false, "errors": { "msg": "Invalid order data", "customer": "Order customer is required" } }
+```
+
+`errors.lineItems` is an array with one entry per line item, so a client can put each message on
+the row it belongs to.
+
+---
+
+## Status derivation rules
+
+| Status | Condition |
+| --- | --- |
+| `pending` | No payments recorded |
+| `partially_paid` | Some payment recorded, less than the order total |
+| `paid` | Payments equal the order total |
+| `overdue` | Past the due date and not fully paid |
+
+The stored `status` is recomputed **only when a payment is recorded** (`orderService.updateOrderStatus`,
+called from `paymentService.makePayment`). Everything else follows from that one fact.
+
+### Edge cases
+
+**An order that was overdue but is now fully paid becomes `paid`.** Settlement wins over the due
+date — the balance reaching zero is checked before the due date is considered, and no later read
+re-marks it overdue. A late payment is still a payment.
+
+**An order with no payments at all never becomes `overdue` in the database.** Nothing recomputes
+its status, so it stays `pending` however late it gets. Both clients compensate by deriving the
+displayed status from the due date (`client/src/utils/orderSummary.ts`), and `GET /orders?status=`
+does the same in its query rather than filtering on the stored column — otherwise
+`?status=overdue` would return nothing at all for exactly the orders that most need chasing.
+
+That means **the stored status and the displayed status can differ**, deliberately. A background
+job that swept lapsed orders into `overdue`, or a Mongoose virtual, would remove the divergence;
+neither is implemented.
+
+**An order stored as `overdue` whose due date is later moved forward** still displays and filters
+as overdue, because the stored value is honoured when the date no longer implies it.
+
+---
+
+## Order editability after the first payment
+
+Orders **stay editable while partially paid, and become read-only once fully paid.**
+
+A `PATCH` against a `paid` order is refused with `409 Order already fully paid for`
+(`orderService.updateOrder`). The client mirrors this: the Edit button is disabled on a settled
+order, and `/orders/:id/edit` shows an explanation rather than a form. The API is the enforcement;
+the UI is only saving a round trip.
+
+The reasoning is that a partially paid order is still a live negotiation — a line item can be
+added or a quantity corrected while money is still owed — whereas a settled order is a historical
+record. See **Known issues** for the hole this leaves.
+
+---
+
+## Concurrency
+
+Two payments submitted at the same time cannot between them exceed the order total.
+
+`paymentService.makePayment` runs inside a MongoDB transaction (`session.withTransaction`). Within
+the session it re-reads that order's payments, recomputes the balance, and only then inserts the
+payment and updates the order's status. The balance is therefore never read outside the same
+transaction that writes against it.
+
+What actually serialises two concurrent payments is the **write to the order document**: both
+transactions update the same order's `status`, so MongoDB raises a write conflict, aborts one, and
+`withTransaction` retries it. The retry re-runs the whole callback — including the balance check —
+against the now-committed first payment, so the second either fits in the remaining balance or is
+rejected with the amount that would.
+
+This is why a replica set is a hard requirement rather than a nicety.
+
+The cheap `payment.amount > order.total` guard before the transaction is only a fast path; the
+authoritative check is the in-transaction one.
+
+---
+
+## Assumptions
 - lineItems is a sub-schema because line items will most likely always be tied to their orders.
 - Payment dates cannot be recorded for future dates. "Future" is measured against the end of the
   current **UTC day**, not the current instant — see `src/utils/isFutureDate.ts`, mirrored in
@@ -45,3 +218,39 @@ not depend on a developer's local `.env`.
   Making timestamps and dates timezone aware (see **Improvements** above) is the real fix: the
   guard could then compare against the payer's own "today" rather than approximating it with a
   UTC day, and the approximation could be dropped.
+- Amounts are held as plain numbers and rendered as USD. Money in floating point is fine at this
+  scale but wrong in principle; minor units stored as integers would be the production choice.
+- Validation is deliberately duplicated rather than shared. Each client validator mirrors its
+  server counterpart file-for-file (`src/utils/validation/**` ↔ `client/src/utils/validation/**`)
+  so the two cannot disagree about a payload, at the cost of having to change both together. A
+  shared package would remove the duplication; a single repo of two apps did not seem to warrant
+  one.
+
+## Known issues
+- **The duplicate-email check is not atomic.** The `getUserByEmail` guard in the controller is
+  check-then-act; two concurrent requests can both pass it, and the second `create` then fails on
+  the unique index as an unhandled driver error (500) instead of a clean 400/409.
+- **A numeric password is accepted.** `.toString()` coercion means `{"password": 12345678}`
+  satisfies the 8-character rule and is hashed and stored. Harmless today, but the endpoint should
+  probably reject non-string credentials outright.
+- **Editing a partially paid order can drop its total below what has already been paid.**
+  `PATCH /orders/:id` only refuses a *fully paid* order. On an order totalling 125 with 100 paid,
+  replacing the line items with a 50 total is accepted: the order is left over-paid, and its
+  status is not recomputed, so it stays `partially_paid`. The update should reject any total below
+  the payments already recorded — and recompute the status when the total changes.
+- **The minimum payment amount is not enforced as specified.** The brief asks for `>= 0.01`; the
+  validator only rejects `<= 0`, so `0.001` is accepted.
+- **There is no logout.** `clearTokenCookie` exists in `src/utils/tokenCookie.ts` but no route
+  calls it, so the cookie can only be cleared by expiry or by the browser.
+- **The client has no session endpoint to consult.** With no `GET /auth/me`, a protected page
+  discovers an expired cookie by making a request and handling the 401, which redirects to
+  `/login` after a visible flash rather than before rendering.
+
+## Improvements
+- Use a global logger or logging system in `utils/logger.ts` instead of `console.*` logs
+- Implement short-lived access tokens with refresh-tokens
+- Make timestamps and dates timezone aware in order to be able to accurately filter or find cutomer data based on the timezone they are operating from
+- Paginate the order endpoints
+- Return `amountPaid`/`amountDue` on the order endpoints. The dashboard currently fetches the
+  payments of every listed order to compute them, which is one request per row.
+- Add the stretch goals: refunds, an audit log of status changes, and CSV export

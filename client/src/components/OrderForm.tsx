@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type ChangeEvent, type SubmitEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link as RouterLink, useNavigate } from '@tanstack/react-router';
 import axios from 'axios';
@@ -89,6 +89,14 @@ const toOrderFieldErrors = (cause: unknown): CreateOrderErrors => {
     }
 
     return errors;
+};
+
+const submitLabel = ({ isEditing, isSubmitting }: { isEditing: boolean; isSubmitting: boolean }): string => {
+    if (isSubmitting) {
+        return isEditing ? 'Saving…' : 'Creating…';
+    }
+
+    return isEditing ? 'Save changes' : 'Create order';
 };
 
 interface OrderFormProps {
@@ -206,7 +214,7 @@ const OrderForm = ({ order }: OrderFormProps) => {
         clearFailure();
     };
 
-    const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
         event.preventDefault();
 
         const { errors: validationErrors, isValid } = validateCreateOrder(payload);
@@ -389,13 +397,7 @@ const OrderForm = ({ order }: OrderFormProps) => {
                         disabled={create.isPending}
                         startIcon={create.isPending ? <CircularProgress size={16} color="inherit" /> : null}
                     >
-                        {create.isPending
-                            ? order
-                                ? 'Saving…'
-                                : 'Creating…'
-                            : order
-                              ? 'Save changes'
-                              : 'Create order'}
+                        {submitLabel({ isEditing: Boolean(order), isSubmitting: create.isPending })}
                     </Button>
                 </Stack>
             </Box>
