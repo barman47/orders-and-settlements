@@ -3,6 +3,7 @@ import { ClientSession, QueryFilter } from 'mongoose';
 import OrderModel from '@app/models/Order';
 import { CreateOrderPayload, GetOrdersQuery, LineItem, Order, OrderDocument, OrderStatus, OrderTotals, UpdateOrderPayload } from '@app/types';
 import { ConflictError } from '@app/utils/AppError';
+import formatNumber from '@app/utils/formatNumber';
 
 class OrderService {
     async createOrder (order: CreateOrderPayload): Promise<OrderDocument> {
@@ -55,7 +56,12 @@ class OrderService {
         return deletedOrder ? true : false;
     }
 
-    async updateOrder(data: UpdateOrderPayload, orderId: string, userId: string): Promise<Order | null> {
+    /**
+     * `amountPaid` is supplied by the caller rather than read here: payments are
+     * the payment service's to fetch, and having this service reach for them
+     * would make the two circular.
+     */
+    async updateOrder(data: UpdateOrderPayload, orderId: string, userId: string, amountPaid = 0): Promise<Order | null> {
         const order = await OrderModel.findOne({ _id: orderId, user: userId });
 
         if (!order) {
@@ -66,11 +72,27 @@ class OrderService {
             throw new ConflictError('Order already fully paid for');
         }
 
+        const { total } = this.getTotals(data.lineItems as LineItem[]);
+
+        if (total < amountPaid) {
+            throw new ConflictError('Order total cannot be less than the payments already recorded', {
+                errors: {
+                    lineItems: `Order total ${formatNumber(total)} is less than the ${formatNumber(amountPaid)} already paid`
+                }
+            });
+        }
+
         // Status, ownership and the totals are server-owned; only these three
         // fields are writable by the client.
         order.set({ customer: data.customer, dueDate: data.dueDate, lineItems: data.lineItems });
 
         await order.save();
+
+        if (amountPaid > 0) {
+            const restatedOrder = await this.updateOrderStatus(total - amountPaid, order);
+
+            return restatedOrder ?? order;
+        }
 
         return order;
     }

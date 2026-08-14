@@ -175,7 +175,27 @@ the UI is only saving a round trip.
 
 The reasoning is that a partially paid order is still a live negotiation — a line item can be
 added or a quantity corrected while money is still owed — whereas a settled order is a historical
-record. See **Known issues** for the hole this leaves.
+record.
+
+### An edit cannot shrink an order below what has been paid
+
+Editing a *partially* paid order is constrained by its payments, or the same edit would create the
+over-payment that recording a payment is careful to prevent. On an order totalling 125 with 100
+paid, replacing the line items with a 50 total is refused:
+
+```json
+{ "success": false, "errors": {
+    "msg": "Order total cannot be less than the payments already recorded",
+    "lineItems": "Order total 50 is less than the 100 already paid" } }
+```
+
+Reducing it to exactly 100 is allowed, and **settles the order**: a changed total is run back
+through the same status derivation a payment uses, so it becomes `paid` — and therefore read-only
+from that point. Raising the total leaves it `partially_paid`, and moving the due date into the
+past while a balance remains makes it `overdue`.
+
+An order with **no** payments is never restated this way. `pending` is not a state the
+payment-driven derivation produces, so an unpaid order is edited without touching its status.
 
 ---
 
@@ -233,11 +253,6 @@ authoritative check is the in-transaction one.
 - **A numeric password is accepted.** `.toString()` coercion means `{"password": 12345678}`
   satisfies the 8-character rule and is hashed and stored. Harmless today, but the endpoint should
   probably reject non-string credentials outright.
-- **Editing a partially paid order can drop its total below what has already been paid.**
-  `PATCH /orders/:id` only refuses a *fully paid* order. On an order totalling 125 with 100 paid,
-  replacing the line items with a 50 total is accepted: the order is left over-paid, and its
-  status is not recomputed, so it stays `partially_paid`. The update should reject any total below
-  the payments already recorded — and recompute the status when the total changes.
 - **The minimum payment amount is not enforced as specified.** The brief asks for `>= 0.01`; the
   validator only rejects `<= 0`, so `0.001` is accepted.
 - **There is no logout.** `clearTokenCookie` exists in `src/utils/tokenCookie.ts` but no route

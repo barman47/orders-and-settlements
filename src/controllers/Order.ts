@@ -5,6 +5,7 @@ import { NotFoundError, ValidationError } from '@app/utils/AppError';
 import { sendServerResponse } from '@app/utils/sendServerResponse';
 import { validateCreateOrder, validateGetOrdersQuery, validateOrderIdParam, validateUpdateOrder } from '@app/utils/validation/order';
 import { orderService } from '@app/services/api/order.service';
+import { paymentService } from '@app/services/api/payment.service';
 
 export class Order {
     public async create(req: Request, res: Response): Promise<void> {
@@ -80,7 +81,17 @@ export class Order {
             throw new ValidationError('Invalid order data', { errors: { ...errors } });
         }
 
-        const updatedOrder = await orderService.updateOrder(data, req.params.id, req.user!._id.toString());
+        // What has been paid decides whether this edit is allowed at all, and
+        // what the status becomes afterwards.
+        const payments = await paymentService.getPayments(req.params.id);
+        const amountPaid = paymentService.getTotalPayments(payments);
+
+        const updatedOrder = await orderService.updateOrder(
+            data,
+            req.params.id,
+            req.user!._id.toString(),
+            amountPaid
+        );
 
         if (!updatedOrder) {
             throw new NotFoundError(`No order found with id ${req.params.id}`);
