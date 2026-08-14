@@ -1,28 +1,15 @@
-import axios from 'axios';
-
-import type { ApiErrorBody, ApiResponse, Payment } from '../types';
+import type { Payment } from '../types';
+import { apiRequest } from './api';
 
 /**
  * GET /payments/:orderId. Ownership is enforced through the order, so an id
  * belonging to somebody else answers 404 rather than leaking anything.
  */
-export const fetchPayments = async (orderId: string): Promise<Payment[]> => {
-    try {
-        const { data } = await axios.get<ApiResponse<Payment[]>>(`/api/v1/payments/${orderId}`, {
-            withCredentials: true
-        });
-
-        return data.data ?? [];
-    } catch (error) {
-        if (axios.isAxiosError(error) && error.response) {
-            const { msg } = ((error.response.data as ApiResponse<Payment[]> | undefined)?.errors ?? {}) as ApiErrorBody;
-
-            throw new Error(msg ?? 'Could not load the payments. Please try again.', { cause: error });
-        }
-
-        throw new Error('Unable to reach the server. Check your connection and try again.', { cause: error });
-    }
-};
+export const fetchPayments = async (orderId: string): Promise<Payment[]> =>
+    (await apiRequest<Payment[]>(
+        { method: 'get', url: `/payments/${orderId}` },
+        'Could not load the payments. Please try again.'
+    )) ?? [];
 
 export const paymentsQueryKey = (orderId: string) => ['payments', orderId] as const;
 

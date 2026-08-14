@@ -1,6 +1,6 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import axios, { AxiosError, type AxiosResponse } from 'axios';
+import { AxiosError, type AxiosResponse } from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { navigate } = vi.hoisted(() => ({ navigate: vi.fn() }));
@@ -9,6 +9,7 @@ vi.mock('@tanstack/react-router', () => ({ useNavigate: () => navigate }));
 
 import DeleteOrderDialog from '../../src/components/DeleteOrderDialog';
 import { OrderStatus, type Order } from '../../src/types';
+import { api } from '../../src/utils/api';
 import { renderWithProviders } from '../helpers/render';
 
 const buildOrder = (overrides: Partial<Order> = {}): Order => ({
@@ -24,10 +25,10 @@ const buildOrder = (overrides: Partial<Order> = {}): Order => ({
 });
 
 const stubDelete = () =>
-    vi.spyOn(axios, 'delete').mockResolvedValue({ data: { success: true }, status: 200 } as AxiosResponse);
+    vi.spyOn(api, 'request').mockResolvedValue({ data: { success: true }, status: 200 } as AxiosResponse);
 
 const stubDeleteFailure = (status: number, body: unknown) =>
-    vi.spyOn(axios, 'delete').mockRejectedValue(
+    vi.spyOn(api, 'request').mockRejectedValue(
         new AxiosError('Request failed', 'ERR_BAD_REQUEST', undefined, undefined, {
             data: body,
             status
@@ -76,7 +77,7 @@ describe('DeleteOrderDialog', () => {
         await confirm(user);
 
         await waitFor(() =>
-            expect(remove).toHaveBeenCalledWith('/api/v1/orders/order-1', { withCredentials: true })
+            expect(remove).toHaveBeenCalledWith({ method: 'delete', url: '/orders/order-1' })
         );
     });
 
@@ -112,7 +113,7 @@ describe('DeleteOrderDialog', () => {
     });
 
     it('reports a reachability problem when the request never lands', async () => {
-        vi.spyOn(axios, 'delete').mockRejectedValue(new AxiosError('Network Error', 'ERR_NETWORK'));
+        vi.spyOn(api, 'request').mockRejectedValue(new AxiosError('Network Error', 'ERR_NETWORK'));
         const user = userEvent.setup();
         renderWithProviders(<DeleteOrderDialog order={buildOrder()} onClose={vi.fn()} />);
 

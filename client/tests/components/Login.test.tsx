@@ -80,12 +80,11 @@ describe('Login', () => {
             await submit(user);
 
             await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/dashboard' }));
-            expect(post).toHaveBeenCalledWith(
-                '/api/v1/auth/login',
-                { email: VALID.email, password: VALID.password },
-                // Without this the httpOnly access-token cookie is dropped.
-                expect.objectContaining({ withCredentials: true })
-            );
+            expect(post).toHaveBeenCalledWith({
+                method: 'post',
+                url: '/auth/login',
+                data: { email: VALID.email, password: VALID.password }
+            });
         });
 
         it('shows the rejection without blaming a specific field', async () => {

@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link as RouterLink, useNavigate, useSearch } from '@tanstack/react-router';
-import axios from 'axios';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -27,7 +26,8 @@ import RefreshIcon from '@mui/icons-material/Refresh';
 
 import ExportOrdersDialog from './ExportOrdersDialog';
 import RecordPaymentDialog from './RecordPaymentDialog';
-import { OrderStatus, type ApiErrorBody, type ApiResponse, type Order, type OrderWithPayments } from '../types';
+import { OrderStatus, type Order, type OrderWithPayments } from '../types';
+import { apiRequest } from '../utils/api';
 import { totalPaid } from '../utils/fetchPayments';
 import { formatDate, formatMoney } from '../utils/format';
 import { isUnauthenticated } from '../utils/isUnauthenticated';
@@ -49,26 +49,11 @@ const Dashboard = () => {
     const orders = useQuery({
         queryKey: ['orders', filter],
         retry: false,
-        queryFn: async (): Promise<OrderWithPayments[]> => {
-            try {
-                // The access token is an httpOnly cookie, so the request has to carry it.
-                const { data } = await axios.get<ApiResponse<OrderWithPayments[]>>('/api/v1/orders', {
-                    withCredentials: true,
-                    params: filter === 'all' ? undefined : { status: filter }
-                });
-
-                return data.data ?? [];
-            } catch (error) {
-                if (axios.isAxiosError(error) && error.response) {
-                    const { msg } = ((error.response.data as ApiResponse<OrderWithPayments[]> | undefined)?.errors ??
-                        {}) as ApiErrorBody;
-
-                    throw new Error(msg ?? 'Could not load your orders. Please try again.', { cause: error });
-                }
-
-                throw new Error('Unable to reach the server. Check your connection and try again.', { cause: error });
-            }
-        }
+        queryFn: async (): Promise<OrderWithPayments[]> =>
+            (await apiRequest<OrderWithPayments[]>(
+                { method: 'get', url: '/orders', params: filter === 'all' ? undefined : { status: filter } },
+                'Could not load your orders. Please try again.'
+            )) ?? []
     });
 
     const unauthenticated = isUnauthenticated(orders.error);

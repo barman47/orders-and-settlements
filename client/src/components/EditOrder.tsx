@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link as RouterLink, useNavigate, useParams } from '@tanstack/react-router';
-import axios from 'axios';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
@@ -10,7 +9,8 @@ import Stack from '@mui/material/Stack';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 
 import OrderForm from './OrderForm';
-import { OrderStatus, type ApiErrorBody, type ApiResponse, type Order } from '../types';
+import { OrderStatus, type Order } from '../types';
+import { apiRequest } from '../utils/api';
 import { isUnauthenticated } from '../utils/isUnauthenticated';
 
 const EditOrder = () => {
@@ -22,24 +22,11 @@ const EditOrder = () => {
         queryKey: ['order', orderId ?? ''],
         enabled: Boolean(orderId),
         retry: false,
-        queryFn: async (): Promise<Order> => {
-            try {
-                const { data } = await axios.get<ApiResponse<Order>>(`/api/v1/orders/${orderId}`, {
-                    withCredentials: true
-                });
-
-                return data.data as Order;
-            } catch (error) {
-                if (axios.isAxiosError(error) && error.response) {
-                    const { msg } = ((error.response.data as ApiResponse<Order> | undefined)?.errors ??
-                        {}) as ApiErrorBody;
-
-                    throw new Error(msg ?? 'Could not load the order. Please try again.', { cause: error });
-                }
-
-                throw new Error('Unable to reach the server. Check your connection and try again.', { cause: error });
-            }
-        }
+        queryFn: async (): Promise<Order> =>
+            (await apiRequest<Order>(
+                { method: 'get', url: `/orders/${orderId}` },
+                'Could not load the order. Please try again.'
+            )) as Order
     });
 
     const unauthenticated = isUnauthenticated(order.error);

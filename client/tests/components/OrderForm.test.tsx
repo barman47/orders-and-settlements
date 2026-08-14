@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import axios, { AxiosError, type AxiosResponse } from 'axios';
+import { AxiosError, type AxiosResponse } from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { navigate } = vi.hoisted(() => ({ navigate: vi.fn() }));
@@ -13,6 +13,7 @@ vi.mock('@tanstack/react-router', () => ({
 
 import OrderForm from '../../src/components/OrderForm';
 import { OrderStatus, type Order } from '../../src/types';
+import { api } from '../../src/utils/api';
 import { renderWithProviders } from '../helpers/render';
 
 const buildOrder = (overrides: Partial<Order> = {}): Order => ({
@@ -28,13 +29,13 @@ const buildOrder = (overrides: Partial<Order> = {}): Order => ({
 });
 
 const stubCreate = () =>
-    vi.spyOn(axios, 'post').mockResolvedValue({
+    vi.spyOn(api, 'request').mockResolvedValue({
         data: { success: true, data: { _id: 'order-1' } },
         status: 201
     } as AxiosResponse);
 
 const stubCreateFailure = (status: number, body: unknown) =>
-    vi.spyOn(axios, 'post').mockRejectedValue(
+    vi.spyOn(api, 'request').mockRejectedValue(
         new AxiosError('Request failed', 'ERR_BAD_REQUEST', undefined, undefined, {
             data: body,
             status
@@ -55,7 +56,7 @@ const submit = (user: ReturnType<typeof userEvent.setup>) =>
 
 describe('OrderForm editing an existing order', () => {
     const patchStub = () =>
-        vi.spyOn(axios, 'patch').mockResolvedValue({
+        vi.spyOn(api, 'request').mockResolvedValue({
             data: { success: true, data: buildOrder() },
             status: 200
         } as AxiosResponse);
@@ -66,7 +67,6 @@ describe('OrderForm editing an existing order', () => {
 
     it('sends a PATCH to that order, not a POST to the collection', async () => {
         const patch = patchStub();
-        const post = vi.spyOn(axios, 'post');
         const user = userEvent.setup();
         renderWithProviders(<OrderForm order={buildOrder()} />);
 
@@ -75,10 +75,10 @@ describe('OrderForm editing an existing order', () => {
         await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
         await waitFor(() => expect(patch).toHaveBeenCalledTimes(1));
-        expect(post).not.toHaveBeenCalled();
 
-        const [url, payload] = patch.mock.calls[0];
-        expect(url).toBe('/api/v1/orders/order-1');
+        const { method, url, data: payload } = patch.mock.calls[0][0];
+        expect(method).toBe('patch');
+        expect(url).toBe('/orders/order-1');
         expect(payload).toEqual({
             customer: 'Globex Inc',
             dueDate: '2099-01-01',
@@ -102,7 +102,7 @@ describe('OrderForm editing an existing order', () => {
     });
 
     it('surfaces the API refusing to change a settled order', async () => {
-        vi.spyOn(axios, 'patch').mockRejectedValue(
+        vi.spyOn(api, 'request').mockRejectedValue(
             new AxiosError('Request failed', 'ERR_BAD_REQUEST', undefined, undefined, {
                 data: { success: false, errors: { msg: 'Order already fully paid for' } },
                 status: 409
@@ -145,7 +145,7 @@ describe('OrderForm editing an existing order', () => {
         await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
         await waitFor(() => expect(patch).toHaveBeenCalledTimes(1));
-        expect((patch.mock.calls[0][1] as { lineItems: unknown[] }).lineItems).toHaveLength(2);
+        expect((patch.mock.calls[0][0].data as { lineItems: unknown[] }).lineItems).toHaveLength(2);
     });
 });
 
@@ -255,8 +255,9 @@ describe('OrderForm', () => {
 
             await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
 
-            const [url, payload, options] = post.mock.calls[0];
-            expect(url).toBe('/api/v1/orders');
+            const { method, url, data: payload } = post.mock.calls[0][0];
+            expect(method).toBe('post');
+            expect(url).toBe('/orders');
             expect(payload).toEqual({
                 customer: 'Acme Ltd',
                 dueDate: '2026-08-19',
@@ -266,7 +267,6 @@ describe('OrderForm', () => {
             // at best and misleading at worst.
             expect(payload).not.toHaveProperty('subTotal');
             expect(payload).not.toHaveProperty('total');
-            expect(options).toEqual(expect.objectContaining({ withCredentials: true }));
         });
 
         it('returns to the dashboard once the order is created', async () => {
@@ -316,7 +316,7 @@ describe('OrderForm', () => {
         });
 
         it('reports a reachability problem when the request never lands', async () => {
-            vi.spyOn(axios, 'post').mockRejectedValue(new AxiosError('Network Error', 'ERR_NETWORK'));
+            vi.spyOn(api, 'request').mockRejectedValue(new AxiosError('Network Error', 'ERR_NETWORK'));
             const user = userEvent.setup();
 
             await fillOrder(user);

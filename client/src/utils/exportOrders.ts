@@ -1,29 +1,14 @@
-import axios from 'axios';
-
-import type { ApiErrorBody, ApiResponse, OrderWithPayments } from '../types';
+import type { OrderWithPayments } from '../types';
+import { apiRequest } from './api';
 import { toCsv } from './csv';
 import { summariseOrder } from './orderSummary';
 import { totalPaid } from './fetchPayments';
 
-export const fetchOrdersForExport = async (from: string, to: string): Promise<OrderWithPayments[]> => {
-    try {
-        const { data } = await axios.get<ApiResponse<OrderWithPayments[]>>('/api/v1/orders/export', {
-            withCredentials: true,
-            params: { from, to }
-        });
-
-        return data.data ?? [];
-    } catch (error) {
-        if (axios.isAxiosError(error) && error.response) {
-            const { msg } = ((error.response.data as ApiResponse<OrderWithPayments[]> | undefined)?.errors ??
-                {}) as ApiErrorBody;
-
-            throw new Error(msg ?? 'Could not export those orders. Please try again.', { cause: error });
-        }
-
-        throw new Error('Unable to reach the server. Check your connection and try again.', { cause: error });
-    }
-};
+export const fetchOrdersForExport = async (from: string, to: string): Promise<OrderWithPayments[]> =>
+    (await apiRequest<OrderWithPayments[]>(
+        { method: 'get', url: '/orders/export', params: { from, to } },
+        'Could not export those orders. Please try again.'
+    )) ?? [];
 
 export const EXPORT_HEADERS = [
     'Order ID',

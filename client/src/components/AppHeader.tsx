@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import axios from 'axios';
 import AppBar from '@mui/material/AppBar';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -9,6 +8,7 @@ import Typography from '@mui/material/Typography';
 import LogoutIcon from '@mui/icons-material/Logout';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
 
+import { api } from '../utils/api';
 import { fetchSession, sessionQueryKey } from '../utils/session';
 
 const AppHeader = () => {
@@ -22,7 +22,7 @@ const AppHeader = () => {
     });
 
     const logout = useMutation({
-        mutationFn: () => axios.post('/api/v1/auth/logout', undefined, { withCredentials: true }),
+        mutationFn: () => api.post('/auth/logout'),
         onSuccess: () => {
             // Everything cached belongs to the user who just left — orders,
             // payments and the session itself.

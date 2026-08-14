@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link as RouterLink, useNavigate, useParams } from '@tanstack/react-router';
-import axios from 'axios';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -26,9 +25,10 @@ import RefreshIcon from '@mui/icons-material/Refresh';
 
 import DeleteOrderDialog from './DeleteOrderDialog';
 import RecordPaymentDialog from './RecordPaymentDialog';
-import { OrderStatus, type ApiErrorBody, type ApiResponse, type Order } from '../types';
+import { OrderStatus, type Order } from '../types';
 import { fetchPayments, paymentsQueryKey, totalPaid } from '../utils/fetchPayments';
 import { formatDate, formatMoney } from '../utils/format';
+import { apiRequest } from '../utils/api';
 import { isUnauthenticated } from '../utils/isUnauthenticated';
 import { STATUS_COLOURS, STATUS_LABELS } from '../utils/orderStatus';
 import { summariseOrder } from '../utils/orderSummary';
@@ -45,24 +45,11 @@ const OrderDetail = () => {
         queryKey: orderQueryKey(orderId ?? ''),
         enabled: Boolean(orderId),
         retry: false,
-        queryFn: async (): Promise<Order> => {
-            try {
-                const { data } = await axios.get<ApiResponse<Order>>(`/api/v1/orders/${orderId}`, {
-                    withCredentials: true
-                });
-
-                return data.data as Order;
-            } catch (error) {
-                if (axios.isAxiosError(error) && error.response) {
-                    const { msg } = ((error.response.data as ApiResponse<Order> | undefined)?.errors ??
-                        {}) as ApiErrorBody;
-
-                    throw new Error(msg ?? 'Could not load the order. Please try again.', { cause: error });
-                }
-
-                throw new Error('Unable to reach the server. Check your connection and try again.', { cause: error });
-            }
-        }
+        queryFn: async (): Promise<Order> =>
+            (await apiRequest<Order>(
+                { method: 'get', url: `/orders/${orderId}` },
+                'Could not load the order. Please try again.'
+            )) as Order
     });
 
     const payments = useQuery({

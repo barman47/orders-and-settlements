@@ -1,7 +1,6 @@
 import { useEffect, useState, type ChangeEvent, type SubmitEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import axios from 'axios';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -15,14 +14,8 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import PaymentsIcon from '@mui/icons-material/Payments';
 
-import type {
-    ApiErrorBody,
-    ApiResponse,
-    CreatePaymentErrors,
-    CreatePaymentPayload,
-    CreatePaymentResult,
-    Order
-} from '../types';
+import type { CreatePaymentErrors, CreatePaymentPayload, CreatePaymentResult, Order } from '../types';
+import { apiRequest } from '../utils/api';
 import { fetchPayments, paymentsQueryKey, totalPaid } from '../utils/fetchPayments';
 import { formatDate, formatMoney } from '../utils/format';
 import { today } from '../utils/isFutureDate';
@@ -45,29 +38,11 @@ const RecordPaymentDialog = ({ order, onClose }: RecordPaymentDialogProps) => {
     const [errors, setErrors] = useState<CreatePaymentErrors>({});
 
     const record = useMutation({
-        mutationFn: async (payload: CreatePaymentPayload): Promise<CreatePaymentResult> => {
-            try {
-                const { data } = await axios.post<ApiResponse<CreatePaymentResult>>('/api/v1/payments', payload, {
-                    withCredentials: true
-                });
-
-                return data.data as CreatePaymentResult;
-            } catch (error) {
-                if (axios.isAxiosError(error) && error.response) {
-                    const body = error.response.data as ApiResponse<CreatePaymentResult> | undefined;
-                    const { msg, ...fieldErrors } = (body?.errors ?? {}) as ApiErrorBody;
-
-                    // An over-payment comes back as a 409 whose `amount` names
-                    // the most that would be accepted — worth putting on the
-                    // field rather than burying in the banner.
-                    setErrors((current) => ({ ...current, ...toFieldErrors<CreatePaymentErrors>(fieldErrors) }));
-
-                    throw new Error(msg ?? 'Could not record the payment. Please try again.', { cause: error });
-                }
-
-                throw new Error('Unable to reach the server. Check your connection and try again.', { cause: error });
-            }
-        },
+        mutationFn: async (payload: CreatePaymentPayload): Promise<CreatePaymentResult> =>
+            (await apiRequest<CreatePaymentResult>(
+                { method: 'post', url: '/payments', data: payload },
+                'Could not record the payment. Please try again.'
+            )) as CreatePaymentResult,
         onSuccess: () => {
             void queryClient.invalidateQueries({ queryKey: ['orders'] });
             // The order's own history is now stale too, and it is what the
@@ -76,6 +51,12 @@ const RecordPaymentDialog = ({ order, onClose }: RecordPaymentDialogProps) => {
             // And the single order behind the detail page, whose status moved.
             void queryClient.invalidateQueries({ queryKey: ['order', order!._id] });
             onClose();
+        },
+        onError: (error: Error) => {
+            // An over-payment comes back as a 409 whose `amount` names the most
+            // that would be accepted — worth putting on the field rather than
+            // burying in the banner.
+            setErrors((current) => ({ ...current, ...toFieldErrors<CreatePaymentErrors>(error.cause) }));
         }
     });
 

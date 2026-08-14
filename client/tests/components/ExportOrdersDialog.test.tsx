@@ -1,6 +1,6 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import axios, { AxiosError, type AxiosResponse } from 'axios';
+import { AxiosError, type AxiosResponse } from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { navigate } = vi.hoisted(() => ({ navigate: vi.fn() }));
@@ -9,6 +9,7 @@ vi.mock('@tanstack/react-router', () => ({ useNavigate: () => navigate }));
 
 import ExportOrdersDialog from '../../src/components/ExportOrdersDialog';
 import { OrderStatus, type OrderWithPayments } from '../../src/types';
+import { api } from '../../src/utils/api';
 import { renderWithProviders } from '../helpers/render';
 
 const buildOrder = (overrides: Partial<OrderWithPayments> = {}): OrderWithPayments => ({
@@ -26,13 +27,13 @@ const buildOrder = (overrides: Partial<OrderWithPayments> = {}): OrderWithPaymen
 });
 
 const stubExport = (orders: OrderWithPayments[]) =>
-    vi.spyOn(axios, 'get').mockResolvedValue({
+    vi.spyOn(api, 'request').mockResolvedValue({
         data: { success: true, data: orders, count: orders.length },
         status: 200
     } as AxiosResponse);
 
 const stubExportFailure = (status: number, body: unknown) =>
-    vi.spyOn(axios, 'get').mockRejectedValue(
+    vi.spyOn(api, 'request').mockRejectedValue(
         new AxiosError('Request failed', 'ERR_BAD_REQUEST', undefined, undefined, {
             data: body,
             status
@@ -86,10 +87,7 @@ describe('ExportOrdersDialog', () => {
         await download(user);
 
         await waitFor(() =>
-            expect(get).toHaveBeenCalledWith('/api/v1/orders/export', {
-                withCredentials: true,
-                params: { from, to }
-            })
+            expect(get).toHaveBeenCalledWith({ method: 'get', url: '/orders/export', params: { from, to } })
         );
     });
 

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import axios, { AxiosError, type AxiosResponse } from 'axios';
+import { AxiosError, type AxiosResponse } from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { navigate } = vi.hoisted(() => ({ navigate: vi.fn() }));
@@ -13,6 +13,7 @@ vi.mock('@tanstack/react-router', () => ({
 
 import RecordPaymentDialog from '../../src/components/RecordPaymentDialog';
 import { OrderStatus, type Order } from '../../src/types';
+import { api } from '../../src/utils/api';
 import { renderWithProviders } from '../helpers/render';
 
 const buildOrder = (overrides: Partial<Order> = {}): Order => ({
@@ -27,25 +28,44 @@ const buildOrder = (overrides: Partial<Order> = {}): Order => ({
     ...overrides
 });
 
-const stubHistory = (payments: unknown[]) =>
-    vi.spyOn(axios, 'get').mockResolvedValue({
-        data: { success: true, data: payments, count: payments.length },
-        status: 200
-    } as AxiosResponse);
-
-const stubPayment = () =>
-    vi.spyOn(axios, 'post').mockResolvedValue({
+/**
+ * The dialog reads its history and posts the payment through the same
+ * `api.request`, so one stub routes both rather than two fighting over it.
+ */
+const paymentResult = () =>
+    ({
         data: { success: true, data: { payment: { _id: 'payment-1' }, order: buildOrder() } },
         status: 201
-    } as AxiosResponse);
+    }) as AxiosResponse;
+
+const stubApi = ({ history = [], post }: { history?: unknown[]; post?: () => Promise<AxiosResponse> } = {}) =>
+    vi.spyOn(api, 'request').mockImplementation((config) =>
+        config.method === 'post'
+            ? (post ?? (() => Promise.resolve(paymentResult())))()
+            : Promise.resolve({
+                  data: { success: true, data: history, count: history.length },
+                  status: 200
+              } as AxiosResponse)
+    );
+
+const stubHistory = (payments: unknown[]) => stubApi({ history: payments });
+
+const stubPayment = () => stubApi();
 
 const stubPaymentFailure = (status: number, body: unknown) =>
-    vi.spyOn(axios, 'post').mockRejectedValue(
-        new AxiosError('Request failed', 'ERR_BAD_REQUEST', undefined, undefined, {
-            data: body,
-            status
-        } as AxiosResponse)
-    );
+    stubApi({
+        post: () =>
+            Promise.reject(
+                new AxiosError('Request failed', 'ERR_BAD_REQUEST', undefined, undefined, {
+                    data: body,
+                    status
+                } as AxiosResponse)
+            )
+    });
+
+/** Only the payment submissions — the same spy also serves the history GET. */
+const postCalls = (spy: ReturnType<typeof stubApi>) =>
+    spy.mock.calls.filter(([config]) => config.method === 'post');
 
 const submit = (user: ReturnType<typeof userEvent.setup>) =>
     user.click(screen.getByRole('button', { name: 'Record payment' }));
@@ -110,7 +130,7 @@ describe('RecordPaymentDialog', () => {
         await submit(user);
 
         expect(await screen.findByText('Payment amount is required')).toBeInTheDocument();
-        expect(post).not.toHaveBeenCalled();
+        expect(postCalls(post)).toHaveLength(0);
     });
 
     it('posts the amount against the order and closes', async () => {
@@ -123,11 +143,11 @@ describe('RecordPaymentDialog', () => {
         await submit(user);
 
         await waitFor(() => expect(onClose).toHaveBeenCalled());
-        expect(post).toHaveBeenCalledWith(
-            '/api/v1/payments',
-            { orderId: 'order-1', amount: 400, date: undefined, note: undefined },
-            expect.objectContaining({ withCredentials: true })
-        );
+        expect(post).toHaveBeenCalledWith({
+            method: 'post',
+            url: '/payments',
+            data: { orderId: 'order-1', amount: 400, date: undefined, note: undefined }
+        });
     });
 
     describe('date', () => {
@@ -140,8 +160,8 @@ describe('RecordPaymentDialog', () => {
             await user.type(screen.getByLabelText('Date (optional)'), '2026-08-01');
             await submit(user);
 
-            await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
-            expect(post.mock.calls[0][1]).toMatchObject({ date: '2026-08-01' });
+            await waitFor(() => expect(postCalls(post)).toHaveLength(1));
+            expect(postCalls(post)[0][0].data).toMatchObject({ date: '2026-08-01' });
         });
 
         it('omits it when left blank, so the API applies its own default', async () => {
@@ -152,8 +172,8 @@ describe('RecordPaymentDialog', () => {
             await user.type(screen.getByLabelText('Amount'), '400');
             await submit(user);
 
-            await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
-            expect((post.mock.calls[0][1] as { date?: string }).date).toBeUndefined();
+            await waitFor(() => expect(postCalls(post)).toHaveLength(1));
+            expect((postCalls(post)[0][0].data as { date?: string }).date).toBeUndefined();
         });
 
         it('says what leaving it blank will do', () => {
@@ -183,7 +203,7 @@ describe('RecordPaymentDialog', () => {
             await submit(user);
 
             expect(await screen.findByText('Payment date cannot be in the future')).toBeInTheDocument();
-            expect(post).not.toHaveBeenCalled();
+            expect(postCalls(post)).toHaveLength(0);
         });
     });
 
@@ -196,8 +216,8 @@ describe('RecordPaymentDialog', () => {
         await user.type(screen.getByLabelText('Note (optional)'), 'Bank transfer');
         await submit(user);
 
-        await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
-        expect(post.mock.calls[0][1]).toMatchObject({ note: 'Bank transfer' });
+        await waitFor(() => expect(postCalls(post)).toHaveLength(1));
+        expect(postCalls(post)[0][0].data).toMatchObject({ note: 'Bank transfer' });
     });
 
     it('puts the over-payment limit on the amount field, where it can be acted on', async () => {
@@ -246,7 +266,7 @@ describe('RecordPaymentDialog', () => {
     });
 
     it('reports a reachability problem when the request never lands', async () => {
-        vi.spyOn(axios, 'post').mockRejectedValue(new AxiosError('Network Error', 'ERR_NETWORK'));
+        stubApi({ post: () => Promise.reject(new AxiosError('Network Error', 'ERR_NETWORK')) });
         const user = userEvent.setup();
         renderWithProviders(<RecordPaymentDialog order={buildOrder()} onClose={vi.fn()} />);
 

@@ -1,12 +1,13 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
 import { render, screen, waitFor } from '@testing-library/react';
-import axios, { type AxiosResponse } from 'axios';
+import { type AxiosResponse } from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { queryClient } from '../../src/queryClient';
 import { routeTree } from '../../src/routeTree.gen';
 import { OrderStatus, type Order } from '../../src/types';
+import { api } from '../../src/utils/api';
 
 /**
  * The only tests that drive the real router. Every other suite mocks
@@ -25,16 +26,16 @@ const order: Order = {
 };
 
 const stubApi = () =>
-    vi.spyOn(axios, 'get').mockImplementation((url: string) => {
-        if (url.startsWith('/api/v1/auth/me')) {
+    vi.spyOn(api, 'request').mockImplementation(({ url = '' }) => {
+        if (url.startsWith('/auth/me')) {
             return Promise.resolve({ data: { success: true, data: { _id: 'user-1', email: 'jane@example.com' } }, status: 200 } as AxiosResponse);
         }
 
-        if (url.startsWith('/api/v1/payments/')) {
+        if (url.startsWith('/payments/')) {
             return Promise.resolve({ data: { success: true, data: [], count: 0 }, status: 200 } as AxiosResponse);
         }
 
-        if (url.startsWith('/api/v1/orders/')) {
+        if (url.startsWith('/orders/')) {
             return Promise.resolve({ data: { success: true, data: order }, status: 200 } as AxiosResponse);
         }
 

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import axios, { AxiosError, type AxiosResponse } from 'axios';
+import { AxiosError, type AxiosResponse } from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { navigate, params } = vi.hoisted(() => ({
@@ -17,6 +17,7 @@ vi.mock('@tanstack/react-router', () => ({
 
 import EditOrder from '../../src/components/EditOrder';
 import { OrderStatus, type Order } from '../../src/types';
+import { api } from '../../src/utils/api';
 import { renderWithProviders } from '../helpers/render';
 
 const buildOrder = (overrides: Partial<Order> = {}): Order => ({
@@ -32,10 +33,10 @@ const buildOrder = (overrides: Partial<Order> = {}): Order => ({
 });
 
 const stubOrder = (order: Order) =>
-    vi.spyOn(axios, 'get').mockResolvedValue({ data: { success: true, data: order }, status: 200 } as AxiosResponse);
+    vi.spyOn(api, 'request').mockResolvedValue({ data: { success: true, data: order }, status: 200 } as AxiosResponse);
 
 const stubFailure = (status: number, body: unknown) =>
-    vi.spyOn(axios, 'get').mockRejectedValue(
+    vi.spyOn(api, 'request').mockRejectedValue(
         new AxiosError('Request failed', 'ERR_BAD_REQUEST', undefined, undefined, {
             data: body,
             status
@@ -52,7 +53,7 @@ describe('EditOrder', () => {
         const get = stubOrder(buildOrder());
         renderWithProviders(<EditOrder />);
 
-        await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/orders/order-1', { withCredentials: true }));
+        await waitFor(() => expect(get).toHaveBeenCalledWith({ method: 'get', url: '/orders/order-1' }));
     });
 
     describe('an order that can still be changed', () => {

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import axios, { AxiosError, type AxiosResponse } from 'axios';
+import { AxiosError, type AxiosResponse } from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { navigate, params } = vi.hoisted(() => ({
@@ -17,6 +17,7 @@ vi.mock('@tanstack/react-router', () => ({
 
 import OrderDetail from '../../src/components/OrderDetail';
 import { OrderStatus, type Order, type Payment } from '../../src/types';
+import { api } from '../../src/utils/api';
 import { renderWithProviders } from '../helpers/render';
 
 const buildOrder = (overrides: Partial<Order> = {}): Order => ({
@@ -45,8 +46,8 @@ const buildPayment = (overrides: Partial<Payment> = {}): Payment => ({
 
 /** Routes by URL: the page reads the order and its payments separately. */
 const stubDetail = (order: Order | null, payments: Payment[] = []) =>
-    vi.spyOn(axios, 'get').mockImplementation((url: string) => {
-        if (url.startsWith('/api/v1/payments/')) {
+    vi.spyOn(api, 'request').mockImplementation(({ url = '' }) => {
+        if (url.startsWith('/payments/')) {
             return Promise.resolve({
                 data: { success: true, data: payments, count: payments.length },
                 status: 200
@@ -57,7 +58,7 @@ const stubDetail = (order: Order | null, payments: Payment[] = []) =>
     });
 
 const stubFailure = (status: number, body: unknown) =>
-    vi.spyOn(axios, 'get').mockRejectedValue(
+    vi.spyOn(api, 'request').mockRejectedValue(
         new AxiosError('Request failed', 'ERR_BAD_REQUEST', undefined, undefined, {
             data: body,
             status
@@ -81,8 +82,8 @@ describe('OrderDetail', () => {
         renderWithProviders(<OrderDetail />);
 
         await waitFor(() => {
-            expect(get).toHaveBeenCalledWith('/api/v1/orders/order-1', { withCredentials: true });
-            expect(get).toHaveBeenCalledWith('/api/v1/payments/order-1', { withCredentials: true });
+            expect(get).toHaveBeenCalledWith({ method: 'get', url: '/orders/order-1' });
+            expect(get).toHaveBeenCalledWith({ method: 'get', url: '/payments/order-1' });
         });
     });
 
@@ -202,7 +203,7 @@ describe('OrderDetail', () => {
 
     describe('deleting', () => {
         it('asks before deleting anything', async () => {
-            const remove = vi.spyOn(axios, 'delete');
+            const remove = vi.spyOn(api, 'delete');
             const user = userEvent.setup();
             stubDetail(buildOrder());
             renderWithProviders(<OrderDetail />);
@@ -245,9 +246,9 @@ describe('OrderDetail', () => {
 
             expect(await screen.findByText('Internal server error')).toBeInTheDocument();
 
-            get.mockImplementation((url: string) =>
+            get.mockImplementation(({ url = '' }) =>
                 Promise.resolve({
-                    data: url.startsWith('/api/v1/payments/')
+                    data: url.startsWith('/payments/')
                         ? { success: true, data: [] }
                         : { success: true, data: buildOrder() },
                     status: 200

@@ -1,7 +1,6 @@
 import { useState, type ChangeEvent, type SubmitEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link as RouterLink, useNavigate } from '@tanstack/react-router';
-import axios from 'axios';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -18,7 +17,8 @@ import LoginIcon from '@mui/icons-material/Login';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 
-import type { ApiErrorBody, ApiResponse, AuthUser, LoginPayload } from '../types';
+import type { AuthUser, LoginPayload } from '../types';
+import { apiRequest } from '../utils/api';
 import { sessionQueryKey } from '../utils/session';
 import { toFieldErrors } from '../utils/toFieldErrors';
 import { validateUserLogin } from '../utils/validation/auth';
@@ -33,28 +33,8 @@ const Login = () => {
     const [showPassword, setShowPassword] = useState(false);
 
     const login = useMutation({
-        mutationFn: async (payload: LoginPayload): Promise<ApiResponse<AuthUser>> => {
-            let body: ApiResponse<AuthUser> | undefined;
-
-            try {
-                ({ data: body } = await axios.post<ApiResponse<AuthUser>>('/api/v1/auth/login', payload, {
-                    // The access token comes back as an httpOnly cookie.
-                    withCredentials: true,
-                    // Resolve on any status: a 4xx body carries the field errors
-                    // this form needs, so only a transport fault should reject.
-                    validateStatus: () => true
-                }));
-            } catch (error) {
-                throw new Error('Unable to reach the server. Check your connection and try again.', { cause: error });
-            }
-
-            if (!body?.success) {
-                const { msg, ...fieldErrors } = (body?.errors ?? {}) as ApiErrorBody;
-                throw new Error(msg ?? 'Something went wrong. Please try again.', { cause: fieldErrors });
-            }
-
-            return body;
-        },
+        mutationFn: (payload: LoginPayload): Promise<AuthUser | undefined> =>
+            apiRequest<AuthUser>({ method: 'post', url: '/auth/login', data: payload }, 'Could not sign you in. Please try again.'),
         onSuccess: () => {
             // A session exists now; the cached 401 from before sign-in does not
             // reflect that, and the header reads this key.

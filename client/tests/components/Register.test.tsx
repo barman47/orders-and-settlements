@@ -92,12 +92,11 @@ describe('Register', () => {
             await submit(user);
 
             await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/dashboard' }));
-            expect(post).toHaveBeenCalledWith(
-                '/api/v1/auth/register',
-                { email: VALID.email, password: VALID.password, confirmPassword: VALID.password },
-                // Without this the httpOnly access-token cookie is dropped.
-                expect.objectContaining({ withCredentials: true })
-            );
+            expect(post).toHaveBeenCalledWith({
+                method: 'post',
+                url: '/auth/register',
+                data: { email: VALID.email, password: VALID.password, confirmPassword: VALID.password }
+            });
         });
 
         it('pins a duplicate-email error to the input and keeps the user on the page', async () => {

@@ -1,8 +1,11 @@
-import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios';
+import { type AxiosError, type InternalAxiosRequestConfig } from 'axios';
+
+import { api } from './api';
 
 import { queryClient } from '../queryClient';
 
-const AUTH_PATHS = ['/api/v1/auth/refresh', '/api/v1/auth/login', '/api/v1/auth/register', '/api/v1/auth/logout'];
+// Relative to the instance's baseURL, which is what `config.url` holds.
+const AUTH_PATHS = ['/auth/refresh', '/auth/login', '/auth/register', '/auth/logout'];
 
 type RetriableRequest = InternalAxiosRequestConfig & { retriedAfterRefresh?: boolean };
 
@@ -15,8 +18,8 @@ type RetriableRequest = InternalAxiosRequestConfig & { retriedAfterRefresh?: boo
 let refreshing: Promise<void> | null = null;
 
 const refreshSession = (): Promise<void> => {
-    refreshing ??= axios
-        .post('/api/v1/auth/refresh', undefined, { withCredentials: true })
+    refreshing ??= api
+        .post('/auth/refresh')
         .then(() => undefined)
         .finally(() => {
             refreshing = null;
@@ -26,7 +29,7 @@ const refreshSession = (): Promise<void> => {
 };
 
 export const installRefreshInterceptor = (): number =>
-    axios.interceptors.response.use(
+    api.interceptors.response.use(
         (response) => response,
         async (error: AxiosError) => {
             const request = error.config as RetriableRequest | undefined;
@@ -51,6 +54,6 @@ export const installRefreshInterceptor = (): number =>
 
             request.retriedAfterRefresh = true;
 
-            return axios.request(request);
+            return api.request(request);
         }
     );

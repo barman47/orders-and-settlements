@@ -1,6 +1,6 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import axios, { AxiosError, type AxiosResponse } from 'axios';
+import { AxiosError, type AxiosResponse } from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { navigate } = vi.hoisted(() => ({ navigate: vi.fn() }));
@@ -12,16 +12,17 @@ vi.mock('@tanstack/react-router', () => ({
 }));
 
 import AppHeader from '../../src/components/AppHeader';
+import { api } from '../../src/utils/api';
 import { renderWithProviders } from '../helpers/render';
 
 const stubSession = (email = 'jane@example.com') =>
-    vi.spyOn(axios, 'get').mockResolvedValue({
+    vi.spyOn(api, 'request').mockResolvedValue({
         data: { success: true, data: { _id: 'user-1', email } },
         status: 200
     } as AxiosResponse);
 
 const stubNoSession = () =>
-    vi.spyOn(axios, 'get').mockRejectedValue(
+    vi.spyOn(api, 'request').mockRejectedValue(
         new AxiosError('Request failed', 'ERR_BAD_REQUEST', undefined, undefined, {
             data: { success: false, errors: { msg: 'Authentication required' } },
             status: 401
@@ -37,7 +38,7 @@ describe('AppHeader', () => {
         const get = stubSession();
         renderWithProviders(<AppHeader />);
 
-        await waitFor(() => expect(get).toHaveBeenCalledWith('/api/v1/auth/me', { withCredentials: true }));
+        await waitFor(() => expect(get).toHaveBeenCalledWith({ method: 'get', url: '/auth/me' }));
     });
 
     it('shows the signed-in email and a way out', async () => {
@@ -60,20 +61,18 @@ describe('AppHeader', () => {
     describe('signing out', () => {
         it('posts to the logout endpoint with credentials', async () => {
             stubSession();
-            const post = vi.spyOn(axios, 'post').mockResolvedValue({ data: { success: true }, status: 200 } as AxiosResponse);
+            const post = vi.spyOn(api, 'post').mockResolvedValue({ data: { success: true }, status: 200 } as AxiosResponse);
             const user = userEvent.setup();
             renderWithProviders(<AppHeader />);
 
             await user.click(await screen.findByRole('button', { name: 'Sign out' }));
 
-            await waitFor(() =>
-                expect(post).toHaveBeenCalledWith('/api/v1/auth/logout', undefined, { withCredentials: true })
-            );
+            await waitFor(() => expect(post).toHaveBeenCalledWith('/auth/logout'));
         });
 
         it('returns to the login page', async () => {
             stubSession();
-            vi.spyOn(axios, 'post').mockResolvedValue({ data: { success: true }, status: 200 } as AxiosResponse);
+            vi.spyOn(api, 'post').mockResolvedValue({ data: { success: true }, status: 200 } as AxiosResponse);
             const user = userEvent.setup();
             renderWithProviders(<AppHeader />);
 
@@ -84,7 +83,7 @@ describe('AppHeader', () => {
 
         it('drops the header once the session is gone', async () => {
             const get = stubSession();
-            vi.spyOn(axios, 'post').mockResolvedValue({ data: { success: true }, status: 200 } as AxiosResponse);
+            vi.spyOn(api, 'post').mockResolvedValue({ data: { success: true }, status: 200 } as AxiosResponse);
             const user = userEvent.setup();
             renderWithProviders(<AppHeader />);
 

@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type SubmitEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link as RouterLink, useNavigate } from '@tanstack/react-router';
-import axios from 'axios';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -18,7 +17,8 @@ import AddIcon from '@mui/icons-material/Add';
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined';
 import SaveIcon from '@mui/icons-material/Save';
 
-import type { ApiErrorBody, ApiResponse, CreateOrderErrors, CreateOrderPayload, Order } from '../types';
+import type { CreateOrderErrors, CreateOrderPayload, Order } from '../types';
+import { apiRequest, fieldErrorsOf } from '../utils/api';
 import { formatMoney } from '../utils/format';
 import { isUnauthenticated } from '../utils/isUnauthenticated';
 import { getTotals } from '../utils/orderTotals';
@@ -72,12 +72,7 @@ const asString = (value: unknown): string | undefined => (typeof value === 'stri
  * rides on `cause`, so the body is read back off it here.
  */
 const toOrderFieldErrors = (cause: unknown): CreateOrderErrors => {
-    if (!axios.isAxiosError(cause)) {
-        return {};
-    }
-
-    const body = cause.response?.data as ApiResponse<Order> | undefined;
-    const source = (body?.errors ?? {}) as Record<string, unknown>;
+    const source = fieldErrorsOf(cause);
     const errors: CreateOrderErrors = { customer: asString(source.customer), dueDate: asString(source.dueDate) };
 
     if (Array.isArray(source.lineItems)) {
@@ -118,31 +113,15 @@ const OrderForm = ({ order }: OrderFormProps) => {
     const { subTotal, total } = getTotals(payload.lineItems);
 
     const create = useMutation({
-        mutationFn: async (data: CreateOrderPayload): Promise<Order> => {
-            try {
-                // Same payload either way: the API recomputes the totals and
-                // rejects any server-owned field, so only these three travel.
-                const { data: body } = order
-                    ? await axios.patch<ApiResponse<Order>>(`/api/v1/orders/${order._id}`, data, {
-                          withCredentials: true
-                      })
-                    : await axios.post<ApiResponse<Order>>('/api/v1/orders', data, { withCredentials: true });
-
-                return body.data as Order;
-            } catch (error) {
-                if (axios.isAxiosError(error) && error.response) {
-                    const body = error.response.data as ApiResponse<Order> | undefined;
-                    const { msg } = (body?.errors ?? {}) as ApiErrorBody;
-
-                    throw new Error(
-                        msg ?? `Could not ${order ? 'save' : 'create'} the order. Please try again.`,
-                        { cause: error }
-                    );
-                }
-
-                throw new Error('Unable to reach the server. Check your connection and try again.', { cause: error });
-            }
-        },
+        mutationFn: async (data: CreateOrderPayload): Promise<Order> =>
+            // Same payload either way: the API recomputes the totals and rejects
+            // any server-owned field, so only these three travel.
+            (await apiRequest<Order>(
+                order
+                    ? { method: 'patch', url: `/orders/${order._id}`, data }
+                    : { method: 'post', url: '/orders', data },
+                `Could not ${order ? 'save' : 'create'} the order. Please try again.`
+            )) as Order,
         onSuccess: () => {
             // The dashboard list is now stale.
             void queryClient.invalidateQueries({ queryKey: ['orders'] });

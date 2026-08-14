@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import axios, { AxiosError, type AxiosResponse } from 'axios';
+import { AxiosError, type AxiosResponse } from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { navigate, search } = vi.hoisted(() => ({ navigate: vi.fn(), search: { current: {} as Record<string, unknown> } }));
@@ -15,6 +15,7 @@ vi.mock('@tanstack/react-router', () => ({
 
 import Dashboard from '../../src/components/Dashboard';
 import { OrderStatus, type OrderWithPayments, type Payment } from '../../src/types';
+import { api } from '../../src/utils/api';
 import { renderWithProviders } from '../helpers/render';
 
 const buildOrder = (overrides: Partial<OrderWithPayments> = {}): OrderWithPayments => ({
@@ -37,9 +38,9 @@ const buildOrder = (overrides: Partial<OrderWithPayments> = {}): OrderWithPaymen
  * history, which is why this stub still answers /payments/.
  */
 const stubOrders = (orders: OrderWithPayments[]) =>
-    vi.spyOn(axios, 'get').mockImplementation((url: string) => {
-        if (url.startsWith('/api/v1/payments/')) {
-            const orderId = url.replace('/api/v1/payments/', '');
+    vi.spyOn(api, 'request').mockImplementation(({ url = '' }) => {
+        if (url.startsWith('/payments/')) {
+            const orderId = url.replace('/payments/', '');
             const payments = orders.find((order) => order._id === orderId)?.payments ?? [];
 
             return Promise.resolve({
@@ -64,7 +65,7 @@ const buildPayment = (overrides: Partial<Payment> = {}): Payment => ({
 });
 
 const stubOrdersFailure = (status: number, body: unknown) =>
-    vi.spyOn(axios, 'get').mockRejectedValue(
+    vi.spyOn(api, 'request').mockRejectedValue(
         new AxiosError('Request failed', 'ERR_BAD_REQUEST', undefined, undefined, {
             data: body,
             status
@@ -88,7 +89,7 @@ describe('Dashboard', () => {
         renderWithProviders(<Dashboard />);
 
         await waitFor(() => expect(get).toHaveBeenCalledTimes(1));
-        expect(get).toHaveBeenCalledWith('/api/v1/orders', { withCredentials: true });
+        expect(get).toHaveBeenCalledWith({ method: 'get', url: '/orders', params: undefined });
     });
 
     it('shows every column the brief asks for', async () => {
@@ -187,10 +188,7 @@ describe('Dashboard', () => {
             renderWithProviders(<Dashboard />);
 
             await waitFor(() =>
-                expect(get).toHaveBeenCalledWith('/api/v1/orders', {
-                    withCredentials: true,
-                    params: { status: 'overdue' }
-                })
+                expect(get).toHaveBeenCalledWith({ method: 'get', url: '/orders', params: { status: 'overdue' } })
             );
         });
 
@@ -199,10 +197,7 @@ describe('Dashboard', () => {
             renderWithProviders(<Dashboard />);
 
             await waitFor(() =>
-                expect(get).toHaveBeenCalledWith('/api/v1/orders', {
-                    withCredentials: true,
-                    params: undefined
-                })
+                expect(get).toHaveBeenCalledWith({ method: 'get', url: '/orders', params: undefined })
             );
         });
 
@@ -297,7 +292,7 @@ describe('Dashboard', () => {
         it('refetches the orders once a payment lands, so the status is current', async () => {
             const user = userEvent.setup();
             const get = stubOrders([buildOrder()]);
-            vi.spyOn(axios, 'post').mockResolvedValue({
+            vi.spyOn(api, 'post').mockResolvedValue({
                 data: { success: true, data: { payment: {}, order: {} } },
                 status: 201
             } as AxiosResponse);

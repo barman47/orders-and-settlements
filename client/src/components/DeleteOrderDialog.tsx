@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import axios from 'axios';
 import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
@@ -14,7 +13,8 @@ import Stack from '@mui/material/Stack';
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 
-import type { ApiErrorBody, ApiResponse, Order } from '../types';
+import type { Order } from '../types';
+import { apiRequest } from '../utils/api';
 import { paymentsQueryKey } from '../utils/fetchPayments';
 import { isUnauthenticated } from '../utils/isUnauthenticated';
 
@@ -29,18 +29,10 @@ const DeleteOrderDialog = ({ order, onClose }: DeleteOrderDialogProps) => {
 
     const remove = useMutation({
         mutationFn: async (orderId: string): Promise<void> => {
-            try {
-                await axios.delete<ApiResponse<never>>(`/api/v1/orders/${orderId}`, { withCredentials: true });
-            } catch (error) {
-                if (axios.isAxiosError(error) && error.response) {
-                    const { msg } = ((error.response.data as ApiResponse<never> | undefined)?.errors ??
-                        {}) as ApiErrorBody;
-
-                    throw new Error(msg ?? 'Could not delete the order. Please try again.', { cause: error });
-                }
-
-                throw new Error('Unable to reach the server. Check your connection and try again.', { cause: error });
-            }
+            await apiRequest<never>(
+                { method: 'delete', url: `/orders/${orderId}` },
+                'Could not delete the order. Please try again.'
+            );
         },
         onSuccess: (_result, orderId) => {
             void queryClient.invalidateQueries({ queryKey: ['orders'] });
