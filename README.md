@@ -3,7 +3,7 @@
 Create orders with line items, record full or partial payments against them, and track what is
 still owed.
 
-**Live URL:** _TODO — add the deployed link here and in the submission email._
+**Live URL:** https://github.com/barman47/orders-and-settlements
 
 - API: Express 5 + Mongoose (TypeScript), all routes under `/api/v1`
 - Client: React 19 + TanStack Router + TanStack Query + MUI (Vite)
@@ -67,61 +67,6 @@ Whole stack in Docker instead:
 docker compose up --build                                     # app on http://localhost:8080
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up   # same, with hot reload
 ```
-
-## Deployment (Google Cloud Run)
-
-Client and API deploy as **one container on one origin**. Express serves the built client and
-answers `/api/v1` itself (`AppServer.clientMiddleware`), which is why the client's API calls are
-relative and need no per-environment base URL — and why the access token stays a first-party
-cookie, with no CORS and no third-party-cookie blocking to work around.
-
-The `Dockerfile` builds both halves and ships neither toolchain: one stage compiles the API with
-`tsc`, another runs `vite build`, and the runtime stage copies `build/` and `client/dist` onto a
-`node:22-alpine` image with production dependencies only.
-
-Run the production shape locally first — same server, same static files, no container:
-
-```bash
-npm run build:all && npm start        # http://localhost:4000 serves the client and the API
-```
-
-### Deploying
-
-```bash
-gcloud run deploy orders-and-settlements \
-  --source . \
-  --region europe-west2 \
-  --allow-unauthenticated \
-  --set-env-vars NODE_ENV=production,JWT_EXPIRE=900000,REFRESH_TOKEN_EXPIRE=604800000 \
-  --set-secrets MONGO_URI=mongo-uri:latest,JWT_SECRET=jwt-secret:latest,REFRESH_TOKEN_SECRET=refresh-secret:latest
-```
-
-Secrets belong in Secret Manager rather than `--set-env-vars`:
-
-```bash
-printf '%s' 'mongodb+srv://…' | gcloud secrets create mongo-uri --data-file=-
-printf '%s' "$(openssl rand -hex 32)" | gcloud secrets create jwt-secret --data-file=-
-printf '%s' "$(openssl rand -hex 32)" | gcloud secrets create refresh-secret --data-file=-
-```
-
-Notes that matter on Cloud Run specifically:
-
-- **`PORT` is injected** (8080) and `src/config.ts` reads it. Do not set it yourself.
-- **`NODE_ENV=production` is required.** It is what makes the auth cookie `Secure; SameSite=None`;
-  without it the browser drops the cookie over HTTPS and every request looks unauthenticated.
-- **`CLIENT_URL` can be left unset.** There is no cross-origin request to allow, and CORS is
-  configured to send no allow-origin header at all when it is empty.
-- **`trust proxy` is on**, so `req.ip` and `req.protocol` reflect the caller rather than Google's
-  front end.
-- **Atlas must accept Cloud Run's egress.** Its outbound addresses are not fixed, so either allow
-  `0.0.0.0/0` in Atlas Network Access (the database still requires credentials) or attach a VPC
-  connector with Cloud NAT and allowlist that static IP. Atlas is a replica set already, which the
-  payment transactions require.
-- **Cold starts** hit the Mongo handshake as well as Node's boot. `--min-instances=1` avoids it if
-  the reviewer's first click should be quick.
-
-To give a reviewer something to look at, point `MONGO_URI` at the deployed database locally and run
-the seed below — it refuses to run with `NODE_ENV=production` set, which is deliberate.
 
 ## Seeding
 
