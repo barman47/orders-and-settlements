@@ -36,7 +36,15 @@ export type OrderTotals = Pick<Order, 'subTotal' | 'total'>;
 
 export type OrderIdParams = { id: string };
 
-export type GetOrdersQuery = { status?: OrderStatus };
+export type GetOrdersQuery = { status?: OrderStatus; page?: number; limit?: number };
+
+/** What the service hands back: one page, and how many there are in total. */
+export interface PaginatedOrders {
+    orders: OrderWithPayments[];
+    total: number;
+    page: number;
+    limit: number;
+}
 
 export type ExportOrdersQuery = { from?: string; to?: string };
 

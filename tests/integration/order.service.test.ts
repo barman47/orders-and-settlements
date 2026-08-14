@@ -103,10 +103,11 @@ describe('orderService.getOrders', () => {
         await seedOrder(user._id, { customer: 'First Corp' });
         await seedOrder(user._id, { customer: 'Second Corp' });
 
-        const found = await orderService.getOrders(user._id.toString());
+        const { orders, total } = await orderService.getOrders(user._id.toString());
 
-        expect(found).toHaveLength(2);
-        expect(found.map((order) => order.customer).sort()).toEqual(['First Corp', 'Second Corp']);
+        expect(orders).toHaveLength(2);
+        expect(total).toBe(2);
+        expect(orders.map((order) => order.customer).sort()).toEqual(['First Corp', 'Second Corp']);
     });
 
     it('leaves out orders belonging to someone else', async () => {
@@ -115,17 +116,17 @@ describe('orderService.getOrders', () => {
         await seedOrder(user._id, { customer: 'Mine' });
         await seedOrder(other._id, { customer: 'Theirs' });
 
-        const found = await orderService.getOrders(user._id.toString());
+        const { orders } = await orderService.getOrders(user._id.toString());
 
-        expect(found).toHaveLength(1);
-        expect(found[0].user.toString()).toBe(user._id.toString());
+        expect(orders).toHaveLength(1);
+        expect(orders[0].user.toString()).toBe(user._id.toString());
     });
 
     it('returns the orders in full', async () => {
         const user = await seedUser();
         await seedOrder(user._id);
 
-        const [found] = await orderService.getOrders(user._id.toString());
+        const { orders: [found] } = await orderService.getOrders(user._id.toString());
 
         expect(found.customer).toBe('Acme Corp');
         expect(found.subTotal).toBe(EXPECTED_SUB_TOTAL);
@@ -137,7 +138,7 @@ describe('orderService.getOrders', () => {
         const user = await seedUser();
         await seedOrder(user._id);
 
-        const [found] = await orderService.getOrders(user._id.toString());
+        const { orders: [found] } = await orderService.getOrders(user._id.toString());
 
         expect(found).not.toHaveProperty('save');
     });
@@ -145,14 +146,14 @@ describe('orderService.getOrders', () => {
     it('returns an empty array when the user has no orders', async () => {
         const user = await seedUser();
 
-        await expect(orderService.getOrders(user._id.toString())).resolves.toEqual([]);
+        await expect(orderService.getOrders(user._id.toString())).resolves.toMatchObject({ orders: [], total: 0 });
     });
 
     it('returns an empty array for a user id that matches nobody', async () => {
         const user = await seedUser();
         await seedOrder(user._id);
 
-        await expect(orderService.getOrders(new Types.ObjectId().toString())).resolves.toEqual([]);
+        await expect(orderService.getOrders(new Types.ObjectId().toString())).resolves.toMatchObject({ orders: [], total: 0 });
     });
 
     // The user id comes off a verified JWT, so an unusable one is a caller bug.

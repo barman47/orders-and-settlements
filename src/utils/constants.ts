@@ -9,3 +9,7 @@ export const MINIMUM_PAYMENT_AMOUNT = 0.01;
 export const ACCESS_TOKEN_COOKIE = 'accessToken';
 
 export const REFRESH_TOKEN_COOKIE = 'refreshToken';
+
+export const DEFAULT_ORDERS_PAGE = 1;
+export const DEFAULT_ORDERS_LIMIT = 20;
+export const MAX_ORDERS_LIMIT = 100;

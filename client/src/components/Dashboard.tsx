@@ -14,6 +14,7 @@ import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableContainer from '@mui/material/TableContainer';
 import TableHead from '@mui/material/TableHead';
+import TablePagination from '@mui/material/TablePagination';
 import TableRow from '@mui/material/TableRow';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
@@ -26,8 +27,9 @@ import RefreshIcon from '@mui/icons-material/Refresh';
 
 import ExportOrdersDialog from './ExportOrdersDialog';
 import RecordPaymentDialog from './RecordPaymentDialog';
-import { OrderStatus, type Order, type OrderWithPayments } from '../types';
-import { apiRequest } from '../utils/api';
+import { OrderStatus, type ApiResponse, type Order, type OrderWithPayments } from '../types';
+import { DEFAULT_ORDERS_LIMIT } from '../utils/constants';
+import { api, toApiError } from '../utils/api';
 import { totalPaid } from '../utils/fetchPayments';
 import { formatDate, formatMoney } from '../utils/format';
 import { isUnauthenticated } from '../utils/isUnauthenticated';
@@ -41,19 +43,32 @@ const FILTERS: StatusFilter[] = ['all', OrderStatus.Pending, OrderStatus.Partial
 
 const Dashboard = () => {
     const navigate = useNavigate();
-    const { status: filterFromUrl } = useSearch({ strict: false }) as { status?: OrderStatus };
+    const { status: filterFromUrl, page: pageFromUrl } = useSearch({ strict: false }) as {
+        status?: OrderStatus;
+        page?: number;
+    };
     const filter: StatusFilter = filterFromUrl ?? 'all';
+    const page = pageFromUrl ?? 1;
     const [payingOrder, setPayingOrder] = useState<Order | null>(null);
     const [exporting, setExporting] = useState(false);
 
     const orders = useQuery({
-        queryKey: ['orders', filter],
+        queryKey: ['orders', filter, page],
         retry: false,
-        queryFn: async (): Promise<OrderWithPayments[]> =>
-            (await apiRequest<OrderWithPayments[]>(
-                { method: 'get', url: '/orders', params: filter === 'all' ? undefined : { status: filter } },
-                'Could not load your orders. Please try again.'
-            )) ?? []
+        queryFn: async () => {
+            try {
+                const { data } = await api.get<ApiResponse<OrderWithPayments[]>>('/orders', {
+                    params: {
+                        ...(filter === 'all' ? {} : { status: filter }),
+                        ...(page > 1 ? { page } : {})
+                    }
+                });
+
+                return { orders: data.data ?? [], pagination: data.pagination };
+            } catch (error) {
+                throw toApiError(error, 'Could not load your orders. Please try again.');
+            }
+        }
     });
 
     const unauthenticated = isUnauthenticated(orders.error);
@@ -64,14 +79,9 @@ const Dashboard = () => {
         }
     }, [unauthenticated, navigate]);
 
-    const rows = useMemo(() => {
-        const summarised = (orders.data ?? []).map((order) => ({
-            order,
-            summary: summariseOrder({ ...order, amountPaid: totalPaid(order.payments) })
-        }));
-
-        return summarised.sort((a, b) => new Date(a.order.dueDate).getTime() - new Date(b.order.dueDate).getTime());
-    }, [orders.data]);
+    const rows = useMemo(() => (orders.data?.orders ?? []).map((order) => ({ 
+        order, summary: summariseOrder({ ...order, amountPaid: totalPaid(order.payments) })
+    })), [orders.data]);
 
     return (
         <Container maxWidth="lg" sx={{ py: { xs: 3, sm: 5 } }}>
@@ -223,6 +233,25 @@ const Dashboard = () => {
                             ))}
                         </TableBody>
                     </Table>
+                    {(orders.data?.pagination?.totalPages ?? 1) > 1 && (
+                        <TablePagination
+                            component="div"
+                            count={orders.data?.pagination?.total ?? 0}
+                            rowsPerPage={orders.data?.pagination?.next?.limit ?? DEFAULT_ORDERS_LIMIT}
+                            rowsPerPageOptions={[]}
+                            // MUI counts pages from zero; the URL and the API count from one.
+                            page={page - 1}
+                            onPageChange={(_event, nextPage) =>
+                                navigate({
+                                    to: '/dashboard',
+                                    search: {
+                                        ...(filter === 'all' ? {} : { status: filter }),
+                                        ...(nextPage > 0 ? { page: nextPage + 1 } : {})
+                                    }
+                                })
+                            }
+                        />
+                    )}
                 </TableContainer>
             )}
             

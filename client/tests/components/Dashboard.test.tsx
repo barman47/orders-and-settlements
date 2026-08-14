@@ -14,7 +14,7 @@ vi.mock('@tanstack/react-router', () => ({
 }));
 
 import Dashboard from '../../src/components/Dashboard';
-import { OrderStatus, type OrderWithPayments, type Payment } from '../../src/types';
+import { OrderStatus, type OrderWithPayments, type Pagination, type Payment } from '../../src/types';
 import { api } from '../../src/utils/api';
 import { renderWithProviders } from '../helpers/render';
 
@@ -33,27 +33,30 @@ const buildOrder = (overrides: Partial<OrderWithPayments> = {}): OrderWithPaymen
 });
 
 /**
- * The list carries each order's payments, so the dashboard itself only calls
- * one endpoint. The record-payment dialog it renders still loads its own
- * history, which is why this stub still answers /payments/.
+ * Two spies, because the dashboard and the dialog it renders take different
+ * routes: the list needs the envelope's `pagination` so it calls `api.get`,
+ * while the dialog's payment history goes through `apiRequest`/`api.request`.
  */
-const stubOrders = (orders: OrderWithPayments[]) =>
+const stubOrders = (orders: OrderWithPayments[], pagination: Partial<Pagination> = {}) => {
     vi.spyOn(api, 'request').mockImplementation(({ url = '' }) => {
-        if (url.startsWith('/payments/')) {
-            const orderId = url.replace('/payments/', '');
-            const payments = orders.find((order) => order._id === orderId)?.payments ?? [];
-
-            return Promise.resolve({
-                data: { success: true, data: payments, count: payments.length },
-                status: 200
-            } as AxiosResponse);
-        }
+        const payments = orders.find((order) => order._id === url.replace('/payments/', ''))?.payments ?? [];
 
         return Promise.resolve({
-            data: { success: true, data: orders, count: orders.length },
+            data: { success: true, data: payments, count: payments.length },
             status: 200
         } as AxiosResponse);
     });
+
+    return vi.spyOn(api, 'get').mockResolvedValue({
+        data: {
+            success: true,
+            data: orders,
+            count: orders.length,
+            pagination: { total: orders.length, totalPages: 1, currentPage: 1, ...pagination }
+        },
+        status: 200
+    } as AxiosResponse);
+};
 
 const buildPayment = (overrides: Partial<Payment> = {}): Payment => ({
     _id: 'payment-1',
@@ -65,7 +68,7 @@ const buildPayment = (overrides: Partial<Payment> = {}): Payment => ({
 });
 
 const stubOrdersFailure = (status: number, body: unknown) =>
-    vi.spyOn(api, 'request').mockRejectedValue(
+    vi.spyOn(api, 'get').mockRejectedValue(
         new AxiosError('Request failed', 'ERR_BAD_REQUEST', undefined, undefined, {
             data: body,
             status
@@ -89,7 +92,7 @@ describe('Dashboard', () => {
         renderWithProviders(<Dashboard />);
 
         await waitFor(() => expect(get).toHaveBeenCalledTimes(1));
-        expect(get).toHaveBeenCalledWith({ method: 'get', url: '/orders', params: undefined });
+        expect(get).toHaveBeenCalledWith('/orders', { params: {} });
     });
 
     it('shows every column the brief asks for', async () => {
@@ -158,6 +161,86 @@ describe('Dashboard', () => {
         expect(get).toHaveBeenCalledTimes(1);
     });
 
+    describe('paging', () => {
+        const twoPages = (customers: string[]) =>
+            stubOrders(
+                customers.map((customer, index) => buildOrder({ _id: `order-${index}`, customer })),
+                { total: 25, totalPages: 2, currentPage: 1 }
+            );
+
+        it('counts the whole set, not the rows on this page', async () => {
+            twoPages(['Acme Ltd', 'Globex']);
+            renderWithProviders(<Dashboard />);
+
+            expect(await screen.findByText('1–20 of 25')).toBeInTheDocument();
+        });
+
+        it('hides the pager when everything fits on one page', async () => {
+            stubOrders([buildOrder()], { total: 1, totalPages: 1 });
+            renderWithProviders(<Dashboard />);
+
+            await screen.findByRole('cell', { name: 'Acme Ltd' });
+
+            expect(screen.queryByRole('button', { name: /next page/i })).not.toBeInTheDocument();
+        });
+
+        it('puts the next page in the URL rather than in local state', async () => {
+            twoPages(['Acme Ltd']);
+            const user = userEvent.setup();
+            renderWithProviders(<Dashboard />);
+
+            await user.click(await screen.findByRole('button', { name: /next page/i }));
+
+            expect(navigate).toHaveBeenCalledWith({ to: '/dashboard', search: { page: 2 } });
+        });
+
+        it('asks the server for the page in the URL', async () => {
+            search.current = { page: 2 };
+            const get = stubOrders([buildOrder()], { total: 25, totalPages: 2, currentPage: 2 });
+            renderWithProviders(<Dashboard />);
+
+            await waitFor(() => expect(get).toHaveBeenCalledWith('/orders', { params: { page: 2 } }));
+        });
+
+        it('keeps the filter when turning the page', async () => {
+            search.current = { status: OrderStatus.Pending };
+            twoPages(['Acme Ltd']);
+            const user = userEvent.setup();
+            renderWithProviders(<Dashboard />);
+
+            await user.click(await screen.findByRole('button', { name: /next page/i }));
+
+            expect(navigate).toHaveBeenCalledWith({
+                to: '/dashboard',
+                search: { status: OrderStatus.Pending, page: 2 }
+            });
+        });
+
+        it('drops back to the first page when the filter changes', async () => {
+            search.current = { status: OrderStatus.Pending, page: 3 };
+            twoPages(['Acme Ltd']);
+            const user = userEvent.setup();
+            renderWithProviders(<Dashboard />);
+
+            await screen.findByRole('cell', { name: 'Acme Ltd' });
+            await user.click(screen.getByRole('button', { name: 'Paid' }));
+
+            // Page 3 of "pending" may not exist for "paid".
+            expect(navigate).toHaveBeenCalledWith({ to: '/dashboard', search: { status: OrderStatus.Paid } });
+        });
+
+        it('returns to the first page without a page in the URL at all', async () => {
+            search.current = { page: 2 };
+            twoPages(['Acme Ltd']);
+            const user = userEvent.setup();
+            renderWithProviders(<Dashboard />);
+
+            await user.click(await screen.findByRole('button', { name: /previous page/i }));
+
+            expect(navigate).toHaveBeenCalledWith({ to: '/dashboard', search: {} });
+        });
+    });
+
     describe('the status filter', () => {
         it('puts the chosen status in the URL rather than in local state', async () => {
             const user = userEvent.setup();
@@ -188,7 +271,7 @@ describe('Dashboard', () => {
             renderWithProviders(<Dashboard />);
 
             await waitFor(() =>
-                expect(get).toHaveBeenCalledWith({ method: 'get', url: '/orders', params: { status: 'overdue' } })
+                expect(get).toHaveBeenCalledWith('/orders', { params: { status: 'overdue' } })
             );
         });
 
@@ -197,7 +280,7 @@ describe('Dashboard', () => {
             renderWithProviders(<Dashboard />);
 
             await waitFor(() =>
-                expect(get).toHaveBeenCalledWith({ method: 'get', url: '/orders', params: undefined })
+                expect(get).toHaveBeenCalledWith('/orders', { params: {} })
             );
         });
 
@@ -222,17 +305,21 @@ describe('Dashboard', () => {
         });
     });
 
-    it('orders the soonest due date first', async () => {
+    /**
+     * The server sorts, because sorting a page here would only reorder the
+     * twenty rows in hand and scramble the sequence the paging walks.
+     */
+    it('keeps the order the server sent rather than re-sorting the page', async () => {
         stubOrders([
             buildOrder({ _id: '1', customer: 'Later Ltd', dueDate: '2099-06-01T00:00:00.000Z' }),
             buildOrder({ _id: '2', customer: 'Sooner Ltd', dueDate: '2099-01-01T00:00:00.000Z' })
         ]);
         renderWithProviders(<Dashboard />);
 
-        await screen.findByRole('cell', { name: 'Sooner Ltd' });
+        await screen.findByRole('cell', { name: 'Later Ltd' });
         const customers = screen.getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[0].textContent);
 
-        expect(customers).toEqual(['Sooner Ltd', 'Later Ltd']);
+        expect(customers).toEqual(['Later Ltd', 'Sooner Ltd']);
     });
 
     it('invites the user to create one when there are no orders', async () => {

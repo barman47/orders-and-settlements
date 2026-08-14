@@ -5,6 +5,7 @@ import PaymentModel from '@app/models/Payment';
 import {
     CreateOrderPayload,
     GetOrdersQuery,
+    PaginatedOrders,
     LineItem,
     Order,
     OrderDocument,
@@ -15,6 +16,7 @@ import {
 } from '@app/types';
 import { ConflictError } from '@app/utils/AppError';
 import formatNumber from '@app/utils/formatNumber';
+import { DEFAULT_ORDERS_LIMIT, DEFAULT_ORDERS_PAGE } from '@app/utils/constants';
 
 class OrderService {
     async createOrder (order: CreateOrderPayload): Promise<OrderDocument> {
@@ -40,13 +42,40 @@ class OrderService {
         };
     }
 
-    async getOrders(userId: string, filters: GetOrdersQuery = {}): Promise<OrderWithPayments[]> {
-        return OrderModel.aggregate<OrderWithPayments>([
+    /**
+     * One page of orders, with the payments joined and the total alongside.
+     *
+     * The sort is server-side and has to be: paging without a stable order lets
+     * the same order appear on two pages, or none. `_id` breaks ties, because
+     * due dates are not unique.
+     *
+     * `$facet` runs the page and the count over the same matched set, so the two
+     * cannot disagree — and it is one round trip rather than two.
+     */
+    async getOrders(userId: string, filters: GetOrdersQuery = {}): Promise<PaginatedOrders> {
+        const page = filters.page ?? DEFAULT_ORDERS_PAGE;
+        const limit = filters.limit ?? DEFAULT_ORDERS_LIMIT;
+
+        const [result] = await OrderModel.aggregate<{
+            orders: OrderWithPayments[];
+            total: { count: number }[];
+        }>([
+            { $match: { user: this.toUserId(userId), ...this.statusFilter(filters.status) } },
+            { $sort: { dueDate: 1, _id: 1 } },
             {
-                $match: { user: this.toUserId(userId), ...this.statusFilter(filters.status) }
-            },
-            this.paymentsLookup()
+                $facet: {
+                    orders: [{ $skip: (page - 1) * limit }, { $limit: limit }, this.paymentsLookup()],
+                    total: [{ $count: 'count' }]
+                }
+            }
         ]);
+
+        return {
+            orders: result?.orders ?? [],
+            total: result?.total[0]?.count ?? 0,
+            page,
+            limit
+        };
     }
 
     /**

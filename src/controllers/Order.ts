@@ -86,13 +86,26 @@ export class Order {
             throw new ValidationError('Invalid order filters', { errors: { ...errors } });
         }
 
-        const orders = await orderService.getOrders(req.user!._id.toString(), { status: (req.query.status as OrderStatus) || undefined });
+        const { orders, total, page, limit } = await orderService.getOrders(req.user!._id.toString(), {
+            status: (req.query.status as OrderStatus) || undefined,
+            page: req.query.page ? Number(req.query.page) : undefined,
+            limit: req.query.limit ? Number(req.query.limit) : undefined
+        });
+
+        const totalPages = Math.ceil(total / limit);
 
         sendServerResponse(res, {
             statusCode: 200,
             success: true,
             data: orders,
-            count: orders.length
+            count: orders.length,
+            pagination: {
+                total,
+                totalPages,
+                currentPage: page,
+                ...(page < totalPages ? { next: { page: page + 1, limit } } : {}),
+                ...(page > 1 ? { previous: { page: page - 1, limit } } : {})
+            }
         });
     }
 
@@ -111,8 +124,6 @@ export class Order {
             throw new ValidationError('Invalid order data', { errors: { ...errors } });
         }
 
-        // What has been paid decides whether this edit is allowed at all, and
-        // what the status becomes afterwards.
         const payments = await paymentService.getPayments(req.params.id);
         const amountPaid = paymentService.getTotalPayments(payments);
 
