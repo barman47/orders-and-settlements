@@ -7,8 +7,11 @@ import { ThemeProvider } from '@mui/material/styles';
 
 import './index.css';
 import { queryClient } from './queryClient';
+import { installRefreshInterceptor } from './utils/refreshInterceptor';
 import { routeTree } from './routeTree.gen';
 import { theme } from './theme';
+
+installRefreshInterceptor();
 
 const router = createRouter({ routeTree });
 

@@ -7,3 +7,5 @@ export const MINIMUM_LINE_ITEM_QUANTITY = 1;
 export const MINIMUM_PAYMENT_AMOUNT = 0.01;
 
 export const ACCESS_TOKEN_COOKIE = 'accessToken';
+
+export const REFRESH_TOKEN_COOKIE = 'refreshToken';

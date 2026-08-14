@@ -37,9 +37,9 @@ Create `.env` in the project root:
 | `CLIENT_URL` | `http://localhost:3000` | Origin allowed by CORS |
 | `ALLOWED_ORIGINS` | `http://localhost:3000` | |
 | `JWT_SECRET` | _(random string)_ | |
-| `JWT_EXPIRE` | `86400000` | **Milliseconds** — it is passed straight to the cookie `maxAge` |
-| `REFRESH_TOKEN_SECRET` | _(random string)_ | Reserved; refresh tokens are not implemented yet |
-| `REFRESH_TOKEN_EXPIRE` | `1d` | |
+| `JWT_EXPIRE` | `900000` | **Milliseconds**, passed straight to the cookie `maxAge`. Short by design — see Sessions |
+| `REFRESH_TOKEN_SECRET` | _(random string)_ | Peppers the stored refresh-token hashes |
+| `REFRESH_TOKEN_EXPIRE` | `604800000` | **Milliseconds**, like `JWT_EXPIRE` |
 
 `client/.env` needs only `VITE_API=http://localhost:4000`, which the Vite dev proxy targets.
 
@@ -102,7 +102,8 @@ requests must be sent with credentials.
 | --- | --- | --- | --- |
 | `POST` | `/auth/register` | `{ email, password, confirmPassword }` | Create an account, sets the cookie |
 | `POST` | `/auth/login` | `{ email, password }` | Sign in, sets the cookie |
-| `POST` | `/auth/logout` | — | Clears the cookie |
+| `POST` | `/auth/logout` | — | Clears both cookies and revokes the refresh token |
+| `POST` | `/auth/refresh` | — | Trades a refresh token for a new access token |
 | `GET` | `/auth/me` | — | The signed-in user, or 401 |
 | `POST` | `/orders` | `{ customer, dueDate, lineItems[] }` | Create an order |
 | `GET` | `/orders` | — | List the caller's orders; `?status=` filters |
@@ -206,6 +207,57 @@ payment-driven derivation produces, so an unpaid order is edited without touchin
 
 ---
 
+## Sessions
+
+Two cookies, both httpOnly.
+
+| | Lifetime | Form | Revocable |
+| --- | --- | --- | --- |
+| `accessToken` | 15 minutes | JWT | No — it is trusted until it expires |
+| `refreshToken` | 7 days | Opaque random string | Yes |
+
+The access token is deliberately short-lived, because nothing can withdraw it once issued. The
+refresh token is what makes that bearable: a client whose access token has expired trades it for a
+new one without the user noticing.
+
+**The refresh token is not a JWT.** It carries no claims and means nothing on its own — only the
+row that matches it does. That is what makes it revocable, which a self-contained token cannot be
+before it expires.
+
+**Only a hash is stored**, an HMAC-SHA256 keyed with `REFRESH_TOKEN_SECRET`. A dump of the
+`refreshtokens` collection is therefore not a set of working credentials: the pepper lives in the
+environment, not the database. The row also carries an `expires` index, so Mongo sweeps dead
+tokens itself.
+
+**Every refresh rotates.** A token is good for exactly one refresh; using it revokes it and issues
+a replacement.
+
+**A token presented twice ends every session for that user.** Rotation means a second use can only
+come from a copy, and there is no way to tell the thief from the victim — so both are signed out
+and have to sign in again. Revoked rows are kept rather than deleted precisely so this can be
+recognised.
+
+Logging out revokes the stored token as well as clearing the cookies; clearing the cookie alone
+would leave a token that still worked if it were replayed from elsewhere.
+
+### On the client
+
+An axios response interceptor (`client/src/utils/refreshInterceptor.ts`) meets a 401 with one
+refresh attempt and a replay of the original request. Only if the refresh also fails does the 401
+surface.
+
+Two details it has to get right:
+
+- **One refresh at a time.** A page fires several requests at once, and without single-flighting
+  every one of them would race to rotate the same token — all but the first presenting a token
+  already spent, which the API correctly reads as reuse and answers by ending every session. The
+  interceptor shares one in-flight refresh between all of them.
+- **No refresh on the auth routes themselves**, and no second attempt for a request that has
+  already been replayed. Refreshing after a failed sign-in is nonsense; refreshing after a failed
+  refresh is a loop.
+
+---
+
 ## Concurrency
 
 Two payments submitted at the same time cannot between them exceed the order total.
@@ -282,7 +334,6 @@ asserts both survive.
 
 ## Improvements
 - Use a global logger or logging system in `utils/logger.ts` instead of `console.*` logs
-- Implement short-lived access tokens with refresh-tokens
 - Make timestamps and dates timezone aware in order to be able to accurately filter or find cutomer data based on the timezone they are operating from
 - Paginate the order endpoints
 - Return `amountPaid`/`amountDue` on the order endpoints. The dashboard currently fetches the
