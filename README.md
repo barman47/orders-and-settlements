@@ -332,6 +332,43 @@ asserts both survive.
 
 ---
 
+## Indexes
+
+Four indexes, each answering a query the app actually issues rather than a field that merely looks
+searchable.
+
+| Collection | Index | Serves |
+| --- | --- | --- |
+| `orders` | `{ user: 1, dueDate: 1, _id: 1 }` | The dashboard listing: one user's orders, soonest due date first, one page at a time |
+| `orders` | `{ user: 1, status: 1, dueDate: 1, _id: 1 }` | The same listing filtered by status |
+| `orders` | `{ user: 1, createdAt: 1 }` | The CSV export, which ranges over creation date |
+| `payments` | `{ orderId: 1, date: 1 }` | Reading an order's payments, deleting them with it, and the join onto every listed order |
+
+Two details are worth spelling out.
+
+**`_id` is in the key because the sort tie-breaks on it.** `getOrders` sorts by
+`{ dueDate: 1, _id: 1 }` — paging without a total order lets the same order appear on two pages or
+none. An index ending at `dueDate` would leave that tie-break to a blocking in-memory SORT of the
+whole match before the page is taken, which is also what eventually trips MongoDB's 100MB sort
+limit. With `_id` in the index the page comes straight off the index scan.
+
+**The status-filtered listing needs its own index** rather than reusing the first: `status` has to
+sit ahead of `dueDate` for the equality to bound the scan, and once it does, the range and the sort
+still come off the index in order.
+
+`payments.{ orderId: 1, date: 1 }` is the one that matters most. The listing's `$lookup` runs once
+per order on the page, so an unindexed join is paid twenty times over on every dashboard load; the
+trailing `date` means the join's own `$sort: { date: 1 }` is satisfied by the index too.
+
+`users.email` (unique) and the refresh-token indexes — `tokenHash` unique, `user`, and a TTL on
+`expiresAt` — were already declared where those collections are defined.
+
+A missing index changes no result, only the speed, so `tests/integration/indexes.test.ts` asserts
+the query **plans**: that each shape above is served by the expected index, that none of them fall
+back to an in-memory SORT, and that the payments join reports `collectionScans: 0`.
+
+---
+
 ## Assumptions
 - lineItems is a sub-schema because line items will most likely always be tied to their orders.
 - Payment dates cannot be recorded for future dates. "Future" is measured against the end of the

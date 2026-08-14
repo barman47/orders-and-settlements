@@ -36,4 +36,6 @@ const PaymentSchema = new Schema<Payment>(({
     }
 }));
 
+PaymentSchema.index({ orderId: 1, date: 1 });
+
 export default model<Payment>('Payment', PaymentSchema);

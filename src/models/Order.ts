@@ -70,6 +70,10 @@ const OrderSchema = new Schema<Order>(({
     }
 }), { timestamps: true });
 
+OrderSchema.index({ user: 1, dueDate: 1, _id: 1 });
+OrderSchema.index({ user: 1, status: 1, dueDate: 1, _id: 1 });
+OrderSchema.index({ user: 1, createdAt: 1 });
+
 OrderSchema.pre('validate', function () {
     const { subTotal, total } = orderService.getTotals(this.lineItems);
     this.subTotal = subTotal;
